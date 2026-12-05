@@ -1,0 +1,176 @@
+import vkBridge from '@vkontakte/vk-bridge';
+
+export interface VkProfile {
+  vk_id: string;
+  first_name: string;
+  last_name: string;
+  photo_url: string | null;
+}
+
+export interface VkLaunchContext {
+  profile: VkProfile | null;
+  groupId: number;
+  isGroupAdmin: boolean;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timeout`)), ms)
+    ),
+  ]);
+}
+
+interface VkGetUserInfoResult {
+  id?: number | string;
+  first_name?: string;
+  last_name?: string;
+  photo_100?: string;
+}
+
+interface VkLaunchParams {
+  vk_group_id?: string | number;
+  vk_viewer_group_role?: string;
+}
+
+export function readLaunchParams(): VkLaunchParams {
+  try {
+    const url = new URL(window.location.href);
+    const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+    const searchParams = url.searchParams;
+    const get = (key: string): string | undefined =>
+      hashParams.get(key) ?? searchParams.get(key) ?? undefined;
+    const parseNum = (v?: string): number | undefined => {
+      if (!v) return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+    return {
+      vk_group_id: get('vk_group_id'),
+      vk_viewer_group_role: get('vk_viewer_group_role') ?? undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function parseLaunchParamsObject(raw: unknown): VkLaunchParams {
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    return {
+      vk_group_id:
+        typeof obj.vk_group_id === 'string' || typeof obj.vk_group_id === 'number'
+          ? (obj.vk_group_id as string | number)
+          : undefined,
+      vk_viewer_group_role: typeof obj.vk_viewer_group_role === 'string' ? obj.vk_viewer_group_role : undefined,
+    };
+  }
+  if (typeof raw === 'string') {
+    const p = new URLSearchParams(raw.replace(/^\?/, ''));
+    return { vk_group_id: p.get('vk_group_id') ?? undefined, vk_viewer_group_role: p.get('vk_viewer_group_role') ?? undefined };
+  }
+  return {};
+}
+
+export async function getVkLaunchContext(): Promise<VkLaunchContext> {
+  let profile: VkProfile | null = null;
+  let groupId = 0;
+  let isGroupAdmin = false;
+
+  try {
+    await withTimeout(vkBridge.send('VKWebAppInit'), 3000, 'VKWebAppInit');
+  } catch {
+    /* outside VK */
+  }
+
+  try {
+    const info = await withTimeout(vkBridge.send('VKWebAppGetUserInfo'), 3000, 'VKWebAppGetUserInfo');
+    const data = info as VkGetUserInfoResult;
+    if (data && data.id !== undefined && data.id !== null) {
+      profile = {
+        vk_id: String(data.id),
+        first_name: data.first_name ?? '',
+        last_name: data.last_name ?? '',
+        photo_url: data.photo_100 ?? null,
+      };
+    }
+  } catch {
+    /* outside VK */
+  }
+
+  try {
+    const res = (await withTimeout(vkBridge.send('VKWebAppGetLaunchParams'), 3000, 'VKWebAppGetLaunchParams')) as unknown;
+    const parsed = parseLaunchParamsObject(res);
+    if (parsed.vk_group_id !== undefined) {
+      const gid = Number(parsed.vk_group_id);
+      if (Number.isFinite(gid)) groupId = gid;
+    }
+    if (parsed.vk_viewer_group_role) {
+      isGroupAdmin = ['admin', 'editor', 'moder'].includes(parsed.vk_viewer_group_role);
+    }
+  } catch {
+    /* fallback to URL params below */
+  }
+
+  const fromUrl = readLaunchParams();
+  if (!groupId && fromUrl.vk_group_id !== undefined) {
+    const gid = Number(fromUrl.vk_group_id);
+    if (Number.isFinite(gid)) groupId = gid;
+  }
+  if (!isGroupAdmin && fromUrl.vk_viewer_group_role) {
+    isGroupAdmin = ['admin', 'editor', 'moder'].includes(fromUrl.vk_viewer_group_role);
+  }
+
+  return { profile, groupId, isGroupAdmin };
+}
+
+export async function shareResult(message: string): Promise<'posted' | 'copied'> {
+  try {
+    await withTimeout(vkBridge.send('VKWebAppShowWallPostBox', { message }), 8000, 'VKWebAppShowWallPostBox');
+    return 'posted';
+  } catch {
+    try {
+      await navigator.clipboard.writeText(message);
+      return 'copied';
+    } catch {
+      throw new Error('Не удалось опубликовать или скопировать текст');
+    }
+  }
+}
+
+export async function shareToChat(message: string): Promise<'shared' | 'copied'> {
+  try {
+    await withTimeout(
+      vkBridge.send('VKWebAppShare', { text: message } as unknown as Parameters<typeof vkBridge.send>[1]),
+      8000,
+      'VKWebAppShare'
+    );
+    return 'shared';
+  } catch {
+    await navigator.clipboard.writeText(message);
+    return 'copied';
+  }
+}
+
+export async function sendText(message: string): Promise<'shared' | 'copied'> {
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(message);
+    copied = true;
+  } catch {
+    copied = false;
+  }
+  try {
+    await withTimeout(
+      vkBridge.send('VKWebAppShare', { text: message } as unknown as Parameters<typeof vkBridge.send>[1]),
+      8000,
+      'VKWebAppShare'
+    );
+    return 'shared';
+  } catch {
+    if (copied) return 'copied';
+    await navigator.clipboard.writeText(message);
+    return 'copied';
+  }
+}

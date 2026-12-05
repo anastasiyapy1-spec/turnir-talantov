@@ -1,0 +1,208 @@
+import { BookCopy, ChevronDown, ChevronUp, ClipboardCheck, History, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { PoemCard } from '@/components/PoemCard';
+import { WinnersBlock } from '@/components/WinnersBlock';
+import { listGamesArchive } from '@/lib/api';
+import { formatMsk, placeByPoemId } from '@/lib/phase';
+import { buildAnthologyText, buildResultsListText, buildResultsText } from '@/lib/texts';
+import { sendText } from '@/lib/vk';
+import type { ArchiveGame, CurrentUser, PersonInfo } from '@/lib/types';
+
+interface Props {
+  user: CurrentUser;
+  groupId: number;
+  isAdmin: boolean;
+  onOpenAuthor: (author: PersonInfo) => void;
+  onError: (message: string) => void;
+}
+
+export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: Props) {
+  const [games, setGames] = useState<ArchiveGame[] | null>(null);
+  const [openGameId, setOpenGameId] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await listGamesArchive(user.vk_id, groupId);
+        if (!cancelled) {
+          setGames(data);
+          if (data.length > 0) setOpenGameId(data[0].id);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setGames([]);
+          onError(err instanceof Error ? err.message : 'Ошибка загрузки архива');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user.vk_id, groupId]);
+
+  const sendVia = async (text: string) => {
+    setSending(true);
+    try {
+      const result = await sendText(text);
+      if (result === 'copied') {
+        onError('Текст готов к отправке и скопирован в буфер обмена');
+      }
+    } catch {
+      onError('Не удалось скопировать в буфер обмена');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const copyToClipboard = async (text: string) => {
+    setSending(true);
+    try {
+      await navigator.clipboard.writeText(text);
+      onError('Текст скопирован');
+    } catch {
+      onError('Не удалось скопировать в буфер обмена');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (games === null) {
+    return (
+      <div className="card px-5 py-8 text-center">
+        <History className="mx-auto mb-2 h-6 w-6 text-stone-300" />
+        <p className="font-ui text-sm text-stone-500">Загрузка архива…</p>
+      </div>
+    );
+  }
+
+  if (games.length === 0) {
+    return (
+      <div className="card px-5 py-8 text-center">
+        <History className="mx-auto mb-2 h-6 w-6 text-stone-300" />
+        <p className="font-ui text-sm text-stone-500">Завершённых выпусков пока нет.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {games.map((g) => {
+        const isOpen = openGameId === g.id;
+        const placeMap = isOpen ? placeByPoemId(g.poems) : new Map<string, number>();
+        const hasPoems = g.poems.length > 0;
+        return (
+          <div key={g.id} className="card overflow-hidden">
+            <button
+              onClick={() => setOpenGameId(isOpen ? null : g.id)}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-stone-50"
+            >
+              <span className="font-ui min-w-0 text-sm font-semibold text-stone-900">
+                Выпуск №{g.number} — «{g.theme}»
+              </span>
+              {isOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-stone-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-stone-400" />
+              )}
+            </button>
+
+            {isOpen && (
+              <div className="border-t border-stone-100">
+                {isAdmin && (
+                  <div className="px-4 pt-4">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => sendVia(buildResultsText(g, g.poems))}
+                          disabled={sending || !hasPoems}
+                          className="btn-secondary flex-1 text-xs"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          Отправить пост
+                        </button>
+                        <button
+                          onClick={() => copyToClipboard(buildResultsText(g, g.poems))}
+                          disabled={sending || !hasPoems}
+                          className="btn-secondary shrink-0 px-3"
+                          aria-label="Скопировать пост"
+                          title="Скопировать пост"
+                        >
+                          <ClipboardCheck className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => sendVia(buildResultsListText(g, g.poems))}
+                          disabled={sending || !hasPoems}
+                          className="btn-secondary flex-1 text-xs"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          Отправить итоги
+                        </button>
+                        <button
+                          onClick={() => copyToClipboard(buildResultsListText(g, g.poems))}
+                          disabled={sending || !hasPoems}
+                          className="btn-secondary shrink-0 px-3"
+                          aria-label="Скопировать итоги"
+                          title="Скопировать итоги"
+                        >
+                          <ClipboardCheck className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => sendVia(buildAnthologyText(g, g.poems))}
+                          disabled={sending || !hasPoems}
+                          className="btn-secondary flex-1 text-xs"
+                        >
+                          <BookCopy className="h-3.5 w-3.5" />
+                          Отправить сборник
+                        </button>
+                        <button
+                          onClick={() => copyToClipboard(buildAnthologyText(g, g.poems))}
+                          disabled={sending || !hasPoems}
+                          className="btn-secondary shrink-0 px-3"
+                          aria-label="Скопировать сборник"
+                          title="Скопировать сборник"
+                        >
+                          <ClipboardCheck className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="font-ui mt-2 text-xs text-stone-500">
+                      Завершён {formatMsk(g.voting_deadline)} · работ: {g.poems.length}
+                    </p>
+                  </div>
+                )}
+
+                {hasPoems && <WinnersBlock poems={g.poems} onOpenAuthor={onOpenAuthor} />}
+
+                <div className="space-y-4 p-4">
+                  {g.poems.map((poem) => (
+                    <PoemCard
+                      key={poem.id}
+                      poem={poem}
+                      game={{ ...g, submission_deadline: g.voting_deadline, allow_disable_reviews: false }}
+                      groupId={groupId}
+                      user={user}
+                      reviewBannedByMe={false}
+                      place={placeMap.get(poem.id)}
+                      onChanged={() => {}}
+                      onError={onError}
+                      onEdit={() => {}}
+                      onOpenAuthor={onOpenAuthor}
+                      readOnly
+                      reviewsExpanded={false}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
