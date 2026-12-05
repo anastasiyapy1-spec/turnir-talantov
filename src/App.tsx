@@ -16,16 +16,21 @@ import { termsFor } from '@/lib/terms';
 import { getVkLaunchContext, readLaunchParams } from '@/lib/vk';
 import type { AppState, PersonInfo, Poem } from '@/lib/types';
 
-type LoginMode = 'checking_vk' | 'vk_failed' | 'logging_in';
 type Tab = 'game' | 'archive' | 'collection' | 'manage';
 
 const TEST_GROUP_KEY = 'tt_test_group_id';
 
 function App() {
-  const [user, setUser] = useState<{ vk_id: string; first_name: string; last_name: string; photo_url: string | null; isGroupAdmin: boolean } | null>(null);
+  const launchParams = readLaunchParams();
+  const urlVkId = launchParams.vk_user_id !== undefined ? String(launchParams.vk_user_id) : null;
+
+  const [user, setUser] = useState<{ vk_id: string; first_name: string; last_name: string; photo_url: string | null; isGroupAdmin: boolean } | null>(() =>
+    urlVkId
+      ? { vk_id: urlVkId, first_name: '', last_name: '', photo_url: null, isGroupAdmin: false }
+      : null
+  );
   const [groupId, setGroupId] = useState<number | null>(null);
   const [state, setState] = useState<AppState | null>(null);
-  const [loginMode, setLoginMode] = useState<LoginMode>('checking_vk');
   const [loggingIn, setLoggingIn] = useState(false);
   const [testId, setTestId] = useState('');
   const [toast, setToast] = useState<{ kind: 'error' | 'success'; message: string } | null>(null);
@@ -80,42 +85,56 @@ function App() {
   }, [loadState]);
 
   useEffect(() => {
+    if (!urlVkId) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       const ctx = await getVkLaunchContext();
-      if (cancelled) return;
-      const savedTestGroup = Number(localStorage.getItem(TEST_GROUP_KEY) ?? '0');
-      const gid = ctx.groupId !== 0 ? ctx.groupId : (Number.isFinite(savedTestGroup) ? savedTestGroup : 0);
-      if (ctx.profile) {
-        try {
-          const s = await withTimeout(
-            bootstrap(ctx.profile.vk_id, gid, ctx.isGroupAdmin, {
-              first_name: ctx.profile.first_name,
-              last_name: ctx.profile.last_name,
-              photo_url: ctx.profile.photo_url,
-            }),
-            10000
-          );
-          if (cancelled) return;
-          setUser({ ...ctx.profile, isGroupAdmin: ctx.isGroupAdmin });
-          setGroupId(gid);
-          setState(s);
-        } catch (err) {
-          if (cancelled) return;
-          // Never hang on the loading screen: show the app with an error toast
-          // so the user can retry via the refresh button.
-          setUser({ ...ctx.profile, isGroupAdmin: ctx.isGroupAdmin });
-          setGroupId(gid);
-          setState(emptyState());
-          showError(err instanceof Error ? err.message : 'Ошибка входа — нажмите «Обновить», чтобы повторить');
-        }
-      }
-      if (!cancelled && !ctx.profile && !ctx.isVkLaunch) setLoginMode('vk_failed');
+      if (cancelled || !ctx.profile) return;
+      // Profile loaded in the background — fill in the real name and avatar.
+      setUser((prev) =>
+        prev && prev.vk_id === ctx.profile!.vk_id
+          ? { ...prev, first_name: ctx.profile!.first_name, last_name: ctx.profile!.last_name, photo_url: ctx.profile!.photo_url, isGroupAdmin: ctx.isGroupAdmin }
+          : prev
+      );
     })();
     return () => {
       cancelled = true;
     };
-  }, [bootstrap]);
+  }, [urlVkId]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      const gid = Number(launchParams.vk_group_id ?? localStorage.getItem(TEST_GROUP_KEY) ?? '0') || 0;
+      try {
+        const s = await withTimeout(
+          bootstrap(user.vk_id, gid, user.isGroupAdmin, {
+            first_name: user.first_name,
+            last_name: user.last_name,
+            photo_url: user.photo_url,
+          }),
+          10000
+        );
+        if (cancelled) return;
+        setGroupId(gid);
+        setState(s);
+      } catch (err) {
+        if (cancelled) return;
+        // Never hang on the loading screen: show the app with an error toast
+        // so the user can retry via the refresh button.
+        setGroupId(gid);
+        setState(emptyState());
+        showError(err instanceof Error ? err.message : 'Ошибка входа — нажмите «Обновить», чтобы повторить');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.vk_id]);
 
   const refresh = useCallback(async () => {
     if (!user || groupId === null) return;
@@ -190,7 +209,7 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const renderTestLogin = (isVkLaunch: boolean) => (
+  const renderTestLogin = () => (
     <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
       <div className="card w-full max-w-sm p-6">
         <div className="mb-6 text-center">
@@ -200,65 +219,39 @@ function App() {
           <h1 className="text-2xl font-semibold text-stone-900">Турнир талантов</h1>
           <p className="mt-1 text-sm text-stone-500">Анонимные творческие конкурсы</p>
         </div>
-        {isVkLaunch ? (
-          <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
-            Не удалось загрузить профиль ВКонтакте — нажмите «Войти», чтобы повторить попытку
-          </div>
-        ) : (
-          <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
-            ВКонтакте недоступен — открыт тестовый вход
-          </div>
-        )}
-        {!isVkLaunch && (
-          <>
-            <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="test-id">
-              Тестовый вход
-            </label>
-            <input
-              id="test-id"
-              value={testId}
-              onChange={(e) => setTestId(e.target.value)}
-              placeholder="Введите ID пользователя"
-              className="input"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleTestLogin();
-              }}
-            />
-            <button
-              onClick={handleTestLogin}
-              disabled={!testId.trim() || loggingIn}
-              className="btn-primary mt-3 w-full"
-            >
-              {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-              Войти
-            </button>
-            <p className="mt-3 text-center text-xs text-stone-400">
-              Тестовый вход получает права администратора сообщества
-            </p>
-          </>
-        )}
+        <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
+          ВКонтакте недоступен — открыт тестовый вход
+        </div>
+        <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="test-id">
+          Тестовый вход
+        </label>
+        <input
+          id="test-id"
+          value={testId}
+          onChange={(e) => setTestId(e.target.value)}
+          placeholder="Введите ID пользователя"
+          className="input"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleTestLogin();
+          }}
+        />
+        <button
+          onClick={handleTestLogin}
+          disabled={!testId.trim() || loggingIn}
+          className="btn-primary mt-3 w-full"
+        >
+          {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+          Войти
+        </button>
+        <p className="mt-3 text-center text-xs text-stone-400">
+          Тестовый вход получает права администратора сообщества
+        </p>
       </div>
     </div>
   );
 
-  const renderLoginScreen = () => {
-    const launch = readLaunchParams();
-    const isVkLaunch = launch.vk_user_id !== undefined || launch.vk_app_id !== undefined || launch.sign !== undefined;
-    return isVkLaunch ? (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-stone-50">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-800">
-          <Trophy className="h-7 w-7 text-white" />
-        </div>
-        <p className="font-ui text-sm text-stone-500">Вход через ВКонтакте…</p>
-        <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
-      </div>
-    ) : (
-      renderTestLogin(false)
-    );
-  };
-
   if (!user) {
-    return renderLoginScreen();
+    return renderTestLogin();
   }
 
   if (groupId === null) {
