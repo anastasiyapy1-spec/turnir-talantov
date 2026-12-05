@@ -11,6 +11,7 @@ export interface VkLaunchContext {
   profile: VkProfile | null;
   groupId: number;
   isGroupAdmin: boolean;
+  isVkLaunch: boolean;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -30,8 +31,11 @@ interface VkGetUserInfoResult {
 }
 
 interface VkLaunchParams {
+  vk_user_id?: string | number;
+  vk_app_id?: string | number;
   vk_group_id?: string | number;
   vk_viewer_group_role?: string;
+  sign?: string;
 }
 
 export function readLaunchParams(): VkLaunchParams {
@@ -41,14 +45,12 @@ export function readLaunchParams(): VkLaunchParams {
     const searchParams = url.searchParams;
     const get = (key: string): string | undefined =>
       hashParams.get(key) ?? searchParams.get(key) ?? undefined;
-    const parseNum = (v?: string): number | undefined => {
-      if (!v) return undefined;
-      const n = Number(v);
-      return Number.isFinite(n) ? n : undefined;
-    };
     return {
+      vk_user_id: get('vk_user_id'),
+      vk_app_id: get('vk_app_id'),
       vk_group_id: get('vk_group_id'),
       vk_viewer_group_role: get('vk_viewer_group_role') ?? undefined,
+      sign: get('sign'),
     };
   } catch {
     return {};
@@ -78,14 +80,17 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   let groupId = 0;
   let isGroupAdmin = false;
 
+  const launch = readLaunchParams();
+  const isVkLaunch = launch.vk_user_id !== undefined || launch.vk_app_id !== undefined || launch.sign !== undefined;
+
   try {
-    await withTimeout(vkBridge.send('VKWebAppInit'), 2000, 'VKWebAppInit');
+    await withTimeout(vkBridge.send('VKWebAppInit'), 6000, 'VKWebAppInit');
   } catch {
     /* outside VK */
   }
 
   try {
-    const info = await withTimeout(vkBridge.send('VKWebAppGetUserInfo'), 3000, 'VKWebAppGetUserInfo');
+    const info = await withTimeout(vkBridge.send('VKWebAppGetUserInfo'), 6000, 'VKWebAppGetUserInfo');
     const data = info as VkGetUserInfoResult;
     if (data && data.id !== undefined && data.id !== null) {
       profile = {
@@ -96,33 +101,41 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
       };
     }
   } catch {
-    /* outside VK */
+    /* outside VK or bridge timeout */
+  }
+
+  if (launch.vk_group_id !== undefined) {
+    const gid = Number(launch.vk_group_id);
+    if (Number.isFinite(gid)) groupId = gid;
+  }
+  if (launch.vk_viewer_group_role) {
+    isGroupAdmin = ['admin', 'editor', 'moder'].includes(launch.vk_viewer_group_role);
   }
 
   try {
-    const res = (await withTimeout(vkBridge.send('VKWebAppGetLaunchParams'), 3000, 'VKWebAppGetLaunchParams')) as unknown;
+    const res = (await withTimeout(vkBridge.send('VKWebAppGetLaunchParams'), 6000, 'VKWebAppGetLaunchParams')) as unknown;
     const parsed = parseLaunchParamsObject(res);
-    if (parsed.vk_group_id !== undefined) {
+    if (groupId === 0 && parsed.vk_group_id !== undefined) {
       const gid = Number(parsed.vk_group_id);
       if (Number.isFinite(gid)) groupId = gid;
     }
-    if (parsed.vk_viewer_group_role) {
+    if (!isGroupAdmin && parsed.vk_viewer_group_role) {
       isGroupAdmin = ['admin', 'editor', 'moder'].includes(parsed.vk_viewer_group_role);
     }
   } catch {
-    /* fallback to URL params below */
+    /* keep URL params */
   }
 
-  const fromUrl = readLaunchParams();
-  if (!groupId && fromUrl.vk_group_id !== undefined) {
-    const gid = Number(fromUrl.vk_group_id);
-    if (Number.isFinite(gid)) groupId = gid;
-  }
-  if (!isGroupAdmin && fromUrl.vk_viewer_group_role) {
-    isGroupAdmin = ['admin', 'editor', 'moder'].includes(fromUrl.vk_viewer_group_role);
+  if (profile === null && launch.vk_user_id !== undefined) {
+    profile = {
+      vk_id: String(launch.vk_user_id),
+      first_name: '',
+      last_name: '',
+      photo_url: null,
+    };
   }
 
-  return { profile, groupId, isGroupAdmin };
+  return { profile, groupId, isGroupAdmin, isVkLaunch };
 }
 
 export async function shareResult(message: string): Promise<'posted' | 'copied'> {

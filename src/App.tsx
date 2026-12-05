@@ -13,7 +13,7 @@ import { WinnersBlock } from '@/components/WinnersBlock';
 import { ensureMembership, getAppState, getCommunitySettings, registerOrLogin } from '@/lib/api';
 import { PHASE_LABELS, formatMsk, placeByPoemId } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
-import { getVkLaunchContext } from '@/lib/vk';
+import { getVkLaunchContext, readLaunchParams } from '@/lib/vk';
 import type { AppState, PersonInfo, Poem } from '@/lib/types';
 
 type LoginMode = 'checking_vk' | 'vk_failed' | 'logging_in';
@@ -110,7 +110,7 @@ function App() {
           showError(err instanceof Error ? err.message : 'Ошибка входа — нажмите «Обновить», чтобы повторить');
         }
       }
-      if (!cancelled && !ctx.profile) setLoginMode('vk_failed');
+      if (!cancelled && !ctx.profile && !ctx.isVkLaunch) setLoginMode('vk_failed');
     })();
     return () => {
       cancelled = true;
@@ -190,8 +190,61 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (loginMode === 'checking_vk' && !user) {
-    return (
+  const renderTestLogin = (isVkLaunch: boolean) => (
+    <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
+      <div className="card w-full max-w-sm p-6">
+        <div className="mb-6 text-center">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-800">
+            <Trophy className="h-7 w-7 text-white" />
+          </div>
+          <h1 className="text-2xl font-semibold text-stone-900">Турнир талантов</h1>
+          <p className="mt-1 text-sm text-stone-500">Анонимные творческие конкурсы</p>
+        </div>
+        {isVkLaunch ? (
+          <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
+            Не удалось загрузить профиль ВКонтакте — нажмите «Войти», чтобы повторить попытку
+          </div>
+        ) : (
+          <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
+            ВКонтакте недоступен — открыт тестовый вход
+          </div>
+        )}
+        {!isVkLaunch && (
+          <>
+            <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="test-id">
+              Тестовый вход
+            </label>
+            <input
+              id="test-id"
+              value={testId}
+              onChange={(e) => setTestId(e.target.value)}
+              placeholder="Введите ID пользователя"
+              className="input"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleTestLogin();
+              }}
+            />
+            <button
+              onClick={handleTestLogin}
+              disabled={!testId.trim() || loggingIn}
+              className="btn-primary mt-3 w-full"
+            >
+              {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+              Войти
+            </button>
+            <p className="mt-3 text-center text-xs text-stone-400">
+              Тестовый вход получает права администратора сообщества
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderLoginScreen = () => {
+    const launch = readLaunchParams();
+    const isVkLaunch = launch.vk_user_id !== undefined || launch.vk_app_id !== undefined || launch.sign !== undefined;
+    return isVkLaunch ? (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-stone-50">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-800">
           <Trophy className="h-7 w-7 text-white" />
@@ -199,50 +252,13 @@ function App() {
         <p className="font-ui text-sm text-stone-500">Вход через ВКонтакте…</p>
         <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
       </div>
+    ) : (
+      renderTestLogin(false)
     );
-  }
+  };
 
   if (!user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
-        <div className="card w-full max-w-sm p-6">
-          <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-800">
-              <Trophy className="h-7 w-7 text-white" />
-            </div>
-            <h1 className="text-2xl font-semibold text-stone-900">Турнир талантов</h1>
-            <p className="mt-1 text-sm text-stone-500">Анонимные творческие конкурсы</p>
-          </div>
-          <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
-            ВКонтакте недоступен — открыт тестовый вход
-          </div>
-          <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="test-id">
-            Тестовый вход
-          </label>
-          <input
-            id="test-id"
-            value={testId}
-            onChange={(e) => setTestId(e.target.value)}
-            placeholder="Введите ID пользователя"
-            className="input"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleTestLogin();
-            }}
-          />
-          <button
-            onClick={handleTestLogin}
-            disabled={!testId.trim() || loggingIn}
-            className="btn-primary mt-3 w-full"
-          >
-            {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-            Войти
-          </button>
-          <p className="mt-3 text-center text-xs text-stone-400">
-            Тестовый вход получает права администратора сообщества
-          </p>
-        </div>
-      </div>
-    );
+    return renderLoginScreen();
   }
 
   if (groupId === null) {
