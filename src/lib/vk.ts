@@ -79,7 +79,7 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   let isGroupAdmin = false;
 
   try {
-    await withTimeout(vkBridge.send('VKWebAppInit'), 3000, 'VKWebAppInit');
+    await withTimeout(vkBridge.send('VKWebAppInit'), 2000, 'VKWebAppInit');
   } catch {
     /* outside VK */
   }

@@ -54,6 +54,25 @@ function App() {
     return s;
   }, []);
 
+  const emptyState = (): AppState => ({
+    community: null,
+    community_exists: false,
+    game: null,
+    phase: 'no_game',
+    me_status: null,
+    is_admin: false,
+    default_reviews_disabled: false,
+    users_summary: null,
+    poems: [],
+  });
+
+  const withTimeout = async <T,>(p: Promise<T>, ms: number): Promise<T> => {
+    return await Promise.race([
+      p,
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Не удалось загрузить данные — проверьте соединение')), ms)),
+    ]);
+  };
+
   const bootstrap = useCallback(async (vkId: string, gid: number, isGroupAdmin: boolean, names: { first_name: string; last_name: string; photo_url: string | null }) => {
     await registerOrLogin({ vk_id: vkId, ...names });
     await ensureMembership(vkId, gid, isGroupAdmin);
@@ -69,17 +88,26 @@ function App() {
       const gid = ctx.groupId !== 0 ? ctx.groupId : (Number.isFinite(savedTestGroup) ? savedTestGroup : 0);
       if (ctx.profile) {
         try {
-          const s = await bootstrap(ctx.profile.vk_id, gid, ctx.isGroupAdmin, {
-            first_name: ctx.profile.first_name,
-            last_name: ctx.profile.last_name,
-            photo_url: ctx.profile.photo_url,
-          });
+          const s = await withTimeout(
+            bootstrap(ctx.profile.vk_id, gid, ctx.isGroupAdmin, {
+              first_name: ctx.profile.first_name,
+              last_name: ctx.profile.last_name,
+              photo_url: ctx.profile.photo_url,
+            }),
+            10000
+          );
           if (cancelled) return;
           setUser({ ...ctx.profile, isGroupAdmin: ctx.isGroupAdmin });
           setGroupId(gid);
           setState(s);
         } catch (err) {
-          if (!cancelled) showError(err instanceof Error ? err.message : 'Ошибка входа');
+          if (cancelled) return;
+          // Never hang on the loading screen: show the app with an error toast
+          // so the user can retry via the refresh button.
+          setUser({ ...ctx.profile, isGroupAdmin: ctx.isGroupAdmin });
+          setGroupId(gid);
+          setState(emptyState());
+          showError(err instanceof Error ? err.message : 'Ошибка входа — нажмите «Обновить», чтобы повторить');
         }
       }
       if (!cancelled && !ctx.profile) setLoginMode('vk_failed');
@@ -93,13 +121,17 @@ function App() {
     if (!user || groupId === null) return;
     setRefreshing(true);
     try {
+      if (state === null) {
+        await registerOrLogin(user);
+        await ensureMembership(user.vk_id, groupId, user.isGroupAdmin);
+      }
       await loadState(user.vk_id, groupId);
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Ошибка загрузки');
     } finally {
       setRefreshing(false);
     }
-  }, [user, groupId, loadState]);
+  }, [user, groupId, state, loadState]);
 
   useEffect(() => {
     if (!user || groupId === null) return;
