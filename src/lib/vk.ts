@@ -152,38 +152,39 @@ export async function shareResult(message: string): Promise<'posted' | 'copied'>
   }
 }
 
-export async function shareToChat(message: string): Promise<'shared' | 'copied'> {
+export async function shareToChat(message: string, link?: string): Promise<'shared' | 'copied'> {
   try {
     await withTimeout(
-      vkBridge.send('VKWebAppShare', { text: message } as unknown as Parameters<typeof vkBridge.send>[1]),
+      vkBridge.send('VKWebAppShare', (link ? { link, text: message } : { text: message }) as unknown as Parameters<typeof vkBridge.send>[1]),
       8000,
       'VKWebAppShare'
     );
     return 'shared';
   } catch {
-    await navigator.clipboard.writeText(message);
+    await navigator.clipboard.writeText(link ? `${message}\n${link}` : message);
     return 'copied';
   }
 }
 
-export async function sendText(message: string): Promise<'shared' | 'copied'> {
+export async function sendText(message: string, link?: string): Promise<'shared' | 'copied'> {
+  const fallbackText = link ? `${message}\n${link}` : message;
   let copied = false;
   try {
-    await navigator.clipboard.writeText(message);
+    await navigator.clipboard.writeText(fallbackText);
     copied = true;
   } catch {
     copied = false;
   }
   try {
     await withTimeout(
-      vkBridge.send('VKWebAppShare', { text: message } as unknown as Parameters<typeof vkBridge.send>[1]),
+      vkBridge.send('VKWebAppShare', (link ? { link, text: message } : { text: message }) as unknown as Parameters<typeof vkBridge.send>[1]),
       8000,
       'VKWebAppShare'
     );
     return 'shared';
   } catch {
     if (copied) return 'copied';
-    await navigator.clipboard.writeText(message);
+    await navigator.clipboard.writeText(fallbackText);
     return 'copied';
   }
 }
