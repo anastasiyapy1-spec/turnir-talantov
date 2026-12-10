@@ -263,3 +263,51 @@ export const applyPromocode = (vkId: string, groupId: number, code: string) =>
     'Не удалось активировать промокод'
   );
 
+export const activateTestSubscription = (vkId: string, groupId: number) =>
+  rpc<{ plan: string; expires_at: string }>(
+    'activate_test_subscription',
+    { p_vk_id: vkId, p_vk_group_id: groupId },
+    'Не удалось активировать тестовую подписку'
+  );
+
+export async function getAuthorCollection(vkId: string, groupId: number, authorVkId: string): Promise<CollectionGame[]> {
+  try {
+    const data = await rpc<Record<string, unknown>>(
+      'get_author_collection',
+      { p_vk_id: vkId, p_vk_group_id: groupId, p_author_vk_id: authorVkId },
+      'Не удалось загрузить сборник'
+    );
+    return Array.isArray(data.games) ? (data.games as CollectionGame[]) : [];
+  } catch (err) {
+    throw toApiError(err, 'Не удалось загрузить сборник');
+  }
+}
+
+export const getSuperAdminDashboard = (vkId: string) =>
+  rpc<SuperAdminDashboard>('super_admin_dashboard', { p_vk_id: vkId }, 'Не удалось загрузить панель платформы');
+
+export const superAdminCreatePromocode = (
+  vkId: string,
+  code: string,
+  plan: 'club' | 'premium',
+  durationDays: number,
+  maxUses: number
+) =>
+  rpc(
+    'super_admin_create_promocode',
+    { p_vk_id: vkId, p_code: code, p_plan: plan, p_duration_days: durationDays, p_max_uses: maxUses },
+    'Не удалось создать промокод'
+  );
+
+export const superAdminTogglePromocode = (vkId: string, code: string, isActive: boolean) =>
+  rpc('super_admin_toggle_promocode', { p_vk_id: vkId, p_code: code, p_is_active: isActive }, 'Не удалось обновить промокод');
+
+export const superAdminGrantPlan = (vkId: string, targetGroupId: number, plan: 'club' | 'premium', days: number) =>
+  rpc(
+    'super_admin_grant_plan',
+    { p_vk_id: vkId, p_target_group_id: targetGroupId, p_plan: plan, p_days: days },
+    'Не удалось выдать подписку'
+  );
+
+export const superAdminResetTrial = (vkId: string, targetVkId: string) =>
+  rpc('super_admin_reset_trial', { p_vk_id: vkId, p_target_vk_id: targetVkId }, 'Не удалось сбросить триал');
