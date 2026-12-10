@@ -222,7 +222,6 @@ export function App() {
       setAuthBusy(false);
     }
   };
-
   const handleLogout = () => {
     setUser(null);
     setState(null);
@@ -264,21 +263,6 @@ export function App() {
                 value={vkInput}
                 onChange={(e) => setVkInput(e.target.value)}
                 placeholder="Например: 123456789 или https://vk.com"
-                className="input"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleManualLogin();
-                }}
-              />
-            </div>
-            <div>
-              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="vk-name">
-                Имя и фамилия
-              </label>
-              <input
-                id="vk-name"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Анна Ахматова"
                 className="input"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void handleManualLogin();
@@ -355,7 +339,6 @@ export function App() {
       )}
     </div>
   );
-
   return (
     <div className="min-h-screen bg-stone-50 pb-12">
       <Toast message={toast} onClose={() => setToast(null)} />
@@ -519,3 +502,241 @@ export function App() {
         ) : status === 'pending' ? (
           <div className="card p-8 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+              <Clock className="h-6 w-6" />
+            </div>
+            <h2 className="text-xl font-semibold text-stone-900">Заявка на рассмотрении</h2>
+            <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              Доступ в этот закрытый клуб открывает администратор сообщества. Если администратор уже одобрил вас — нажмите «Обновить» наверху.
+            </p>
+            <p className="font-ui mt-4 text-xs text-stone-400">Ваш VK ID: {user.vk_id}</p>
+          </div>
+        ) : status === 'rejected' ? (
+          <div className="card p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+              <UserX className="h-6 w-6" />
+            </div>
+            <h2 className="text-xl font-semibold text-stone-900">Доступ закрыт</h2>
+            <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              Ваша заявка отклонена или доступ ограничен администратором. Обратитесь к организатору конкурса.
+            </p>
+          </div>
+        ) : tab === 'manage' && isAdmin ? (
+          <AdminPanel
+            user={user}
+            groupId={groupId}
+            currentGame={state.game}
+            phase={livePhase}
+            poems={state.poems}
+            onRefresh={() => void refresh()}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : tab === 'archive' ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Архив прошедших выпусков',
+              'На тарифе «Клубный» архив прошлых сезонов недоступен. Перейдите на тариф «Фестиваль», чтобы открыть полную историю выпусков, победителей и рецензий.'
+            )
+          ) : (
+            <GamesArchive user={user} groupId={groupId} onError={notifyError} onSuccess={notifySuccess} />
+          )
+        ) : tab === 'collection' ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Мой сборник произведений',
+              'Персональный сборник всех произведений автора с экспортом в файл доступен на тарифе «Фестиваль».'
+            )
+          ) : (
+            <AuthorCollection
+              user={user}
+              groupId={groupId}
+              targetAuthor={null}
+              format={activeFormat}
+              onError={notifyError}
+              onSuccess={notifySuccess}
+            />
+          )
+        ) : viewedAuthor ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Сборник автора',
+              'Просмотр сборников авторов сообщества доступен на тарифе «Фестиваль».'
+            )
+          ) : (
+            <AuthorCollection
+              user={user}
+              groupId={groupId}
+              targetAuthor={viewedAuthor}
+              format={activeFormat}
+              onBack={() => setViewedAuthor(null)}
+              onError={notifyError}
+              onSuccess={notifySuccess}
+            />
+          )
+        ) : !state.game ? (
+          <EmptyState
+            title="Конкурс ещё не начался"
+            description={
+              isAdmin
+                ? 'Создайте новый выпуск во вкладке «Управление», чтобы открыть приём работ.'
+                : 'Организатор скоро объявит новый выпуск — загляните чуть позже.'
+            }
+          />
+        ) : (
+          <>
+            <section className="card p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span className="font-ui text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                    Выпуск №{state.game.number} · {terms.formatName}
+                  </span>
+                  <h1 className="mt-1 text-2xl font-semibold leading-snug text-stone-900">«{state.game.theme}»</h1>
+                </div>
+                <span
+                  className={`font-ui rounded-full px-3 py-1 text-xs font-medium ${
+                    livePhase === 'submission'
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : livePhase === 'voting'
+                        ? 'bg-amber-50 text-amber-800'
+                        : 'bg-stone-100 text-stone-700'
+                  }`}
+                >
+                  {PHASE_LABELS[livePhase]}
+                </span>
+              </div>
+
+              {livePhase === 'submission' && (
+                <div className="mt-4">
+                  <Countdown
+                    targetIso={state.game.submission_deadline}
+                    label="До конца приёма работ"
+                    sublabel={`Окончание: ${formatMsk(state.game.submission_deadline)}`}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+
+              {livePhase === 'voting' && (
+                <div className="mt-4">
+                  <Countdown
+                    targetIso={state.game.voting_deadline}
+                    label="До подведения итогов"
+                    sublabel={`Итоги: ${formatMsk(state.game.voting_deadline)}`}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+
+              {livePhase === 'results' && (
+                <p className="font-ui mt-3 text-xs text-stone-500">
+                  Итоги подведены {formatMsk(state.game.voting_deadline)} — имена авторов раскрыты.
+                </p>
+              )}
+            </section>
+
+            {livePhase === 'submission' && !editingPoem && (
+              submitOpen ? (
+                <SubmitPoemForm
+                  vkId={user.vk_id}
+                  groupId={groupId}
+                  format={activeFormat}
+                  myCount={myPoems.length}
+                  maxPerAuthor={maxPerAuthor}
+                  allowDisableReviews={state.game.allow_disable_reviews}
+                  defaultReviewsDisabled={state.default_reviews_disabled}
+                  onSubmitted={() => {
+                    setSubmitOpen(false);
+                    notifySuccess(terms.submittedToast);
+                    void refresh();
+                  }}
+                  onError={notifyError}
+                  onCancelEdit={() => setSubmitOpen(false)}
+                />
+              ) : myPoems.length < maxPerAuthor ? (
+                <button
+                  type="button"
+                  onClick={() => setSubmitOpen(true)}
+                  className="btn-primary w-full justify-center py-3 text-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  {terms.submitButton}
+                </button>
+              ) : null
+            )}
+
+            {livePhase === 'submission' && editingPoem && (
+              <SubmitPoemForm
+                vkId={user.vk_id}
+                groupId={groupId}
+                format={activeFormat}
+                myCount={myPoems.length}
+                maxPerAuthor={maxPerAuthor}
+                allowDisableReviews={state.game.allow_disable_reviews}
+                defaultReviewsDisabled={state.default_reviews_disabled}
+                editing={{
+                  poemId: editingPoem.id,
+                  title: editingPoem.title,
+                  body: editingPoem.body,
+                  reviewsDisabled: editingPoem.reviews_disabled,
+                }}
+                onSubmitted={() => {
+                  setEditingPoem(null);
+                  notifySuccess('Изменения сохранены');
+                  void refresh();
+                }}
+                onError={notifyError}
+                onCancelEdit={() => setEditingPoem(null)}
+              />
+            )}
+
+            {livePhase === 'results' && <WinnersBlock winners={winners} format={activeFormat} />}
+
+            {livePhase === 'voting' && (
+              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
+              </div>
+            )}
+
+            <section className="space-y-4">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="font-ui text-sm font-semibold text-stone-700">
+                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
+                </h2>
+                <span className="font-ui text-xs text-stone-500">
+                  {state.poems.length} {plural(state.poems.length, terms.workCount[0], terms.workCount[1], terms.workCount[2])}
+                </span>
+              </div>
+
+              {orderedPoems.length === 0 ? (
+                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
+              ) : (
+                orderedPoems.map((poem) => (
+                  <PoemCard
+                    key={poem.id}
+                    poem={poem}
+                    game={state.game!}
+                    groupId={groupId}
+                    user={user}
+                    reviewBannedByMe={reviewBannedByMe}
+                    place={winnerPlaceByPoemId.get(poem.id)}
+                    onChanged={() => void refresh()}
+                    onError={notifyError}
+                    onSuccess={notifySuccess}
+                    onEdit={(p) => {
+                      setEditingPoem(p);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onOpenAuthor={setViewedAuthor}
+                  />
+                ))
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
