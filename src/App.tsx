@@ -1,595 +1,283 @@
-import { CalendarDays, Clock, ExternalLink, History, Layers, Loader2, LogIn, RefreshCw, Trophy, Wrench, BookOpen } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AdminPanel } from '@/components/AdminPanel';
-import { AuthorCollection } from '@/components/AuthorCollection';
-import { Countdown } from '@/components/Countdown';
-import { EmptyState } from '@/components/EmptyState';
-import { GamesArchive } from '@/components/GamesArchive';
-import { PoemCard } from '@/components/PoemCard';
-import { SubmitPoemForm } from '@/components/SubmitPoemForm';
-import { Toast } from '@/components/Toast';
-import { WelcomeSetup } from '@/components/WelcomeSetup';
-import { WinnersBlock } from '@/components/WinnersBlock';
-import { ensureMembership, getAppState, getCommunitySettings, registerOrLogin } from '@/lib/api';
-import { PHASE_LABELS, formatMsk, placeByPoemId } from '@/lib/phase';
-import { termsFor } from '@/lib/terms';
-import { getVkLaunchContext, readLaunchParams } from '@/lib/vk';
-import type { AppState, PersonInfo, Poem } from '@/lib/types';
+import {
+  Archive,
+  BookMarked,
+  Clock,
+  Crown,
+  ExternalLink,
+  Feather,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  UserX,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdminPanel } from './components/AdminPanel';
+import { AuthorCollection } from './components/AuthorCollection';
+import { Countdown } from './components/Countdown';
+import { EmptyState } from './components/EmptyState';
+import { GamesArchive } from './components/GamesArchive';
+import { PoemCard } from './components/PoemCard';
+import { SubmitPoemForm } from './components/SubmitPoemForm';
+import { SuperAdminPanel } from './components/SuperAdminPanel';
+import { Toast, type ToastMessage } from './components/Toast';
+import { WelcomeSetup } from './components/WelcomeSetup';
+import { WinnersBlock } from './components/WinnersBlock';
+import { ensureMembership, getAppState, registerOrLogin } from './lib/api';
+import { computeWinners, formatMsk, PHASE_LABELS, phaseOfGame } from './lib/phase';
+import { termsFor } from './lib/terms';
+import { displayName, plural } from './lib/types';
+import type { AppState, CurrentUser, PersonInfo, Poem } from './lib/types';
+import { getVkLaunchContext } from './lib/vk';
 
-type Tab = 'game' | 'archive' | 'collection' | 'manage';
+const USER_STORAGE_KEY = 'poetry_contest_user_v1';
+const LAST_GAME_KEY = 'poetry_contest_last_game_id';
+const SUPER_ADMIN_VK_ID = '18912302';
 
-const TEST_GROUP_KEY = 'tt_test_group_id';
+type Tab = 'game' | 'archive' | 'collection' | 'manage' | 'platform';
 
-function App() {
-  const launchParams = readLaunchParams();
-  const urlVkId = launchParams.vk_user_id !== undefined ? String(launchParams.vk_user_id) : null;
+function loadSavedUser(): CurrentUser | null {
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CurrentUser;
+    if (!parsed || typeof parsed.vk_id !== 'string' || !parsed.vk_id) return null;
+    return {
+      vk_id: parsed.vk_id,
+      first_name: parsed.first_name ?? '',
+      last_name: parsed.last_name ?? '',
+      photo_url: parsed.photo_url ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
 
-  const [user, setUser] = useState<{ vk_id: string; first_name: string; last_name: string; photo_url: string | null; isGroupAdmin: boolean } | null>(() =>
-    urlVkId
-      ? { vk_id: urlVkId, first_name: '', last_name: '', photo_url: null, isGroupAdmin: false }
-      : null
-  );
-  const [groupId, setGroupId] = useState<number | null>(null);
+function saveUser(user: CurrentUser | null) {
+  try {
+    if (user) localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    else localStorage.removeItem(USER_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function App() {
+  const [user, setUser] = useState<CurrentUser | null>(() => loadSavedUser());
+  const [groupId, setGroupId] = useState<number>(0);
+  const [isGroupAdmin, setIsGroupAdmin] = useState<boolean>(false);
+  const [isVkLaunch, setIsVkLaunch] = useState<boolean>(true);
+  const [vkChecking, setVkChecking] = useState(true);
+  const [vkInput, setVkInput] = useState('');
+  const [nameInput, setNameInput] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
   const [state, setState] = useState<AppState | null>(null);
-  const [loggingIn, setLoggingIn] = useState(false);
-  const [testId, setTestId] = useState('');
-  const [toast, setToast] = useState<{ kind: 'error' | 'success'; message: string } | null>(null);
+  const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<Tab>('game');
-  const [refreshing, setRefreshing] = useState(false);
   const [editingPoem, setEditingPoem] = useState<Poem | null>(null);
+  const [submitOpen, setSubmitOpen] = useState(false);
   const [viewedAuthor, setViewedAuthor] = useState<PersonInfo | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [setupSkipped, setSetupSkipped] = useState(false);
 
-  const isTestGroup = groupId === 0;
+  const notifyError = useCallback((text: string) => setToast({ kind: 'error', text }), []);
+  const notifySuccess = useCallback((text: string) => setToast({ kind: 'success', text }), []);
 
-  const openAuthor = (author: PersonInfo) => {
-    setViewedAuthor(author);
-    setTab('collection');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const showToast = (kind: 'error' | 'success', message: string) => {
-    setToast({ kind, message });
-    if (kind === 'success') setTimeout(() => setToast(null), 3500);
-  };
-  const showError = (message: string) => showToast('error', message);
-
-  const loadState = useCallback(async (vkId: string, gid: number) => {
-    const s = await getAppState(vkId, gid);
-    setState(s);
-    return s;
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
   }, []);
 
-  const emptyState = (): AppState => ({
-    community: null,
-    community_exists: false,
-    game: null,
-    phase: 'no_game',
-    me_status: null,
-    is_admin: false,
-    default_reviews_disabled: false,
-    users_summary: null,
-    poems: [],
-  });
-
-  const withTimeout = async <T,>(p: Promise<T>, ms: number): Promise<T> => {
-    return await Promise.race([
-      p,
-      new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Не удалось загрузить данные — проверьте соединение')), ms)),
-    ]);
-  };
-
-  const bootstrap = useCallback(async (vkId: string, gid: number, isGroupAdmin: boolean, names: { first_name: string; last_name: string; photo_url: string | null }) => {
-    await registerOrLogin({ vk_id: vkId, ...names });
-    await ensureMembership(vkId, gid, isGroupAdmin);
-    return loadState(vkId, gid);
-  }, [loadState]);
-
   useEffect(() => {
-    if (!urlVkId) {
-      return;
-    }
     let cancelled = false;
     (async () => {
-      const ctx = await getVkLaunchContext();
-      if (cancelled || !ctx.profile) return;
-      // Profile loaded in the background — fill in the real name and avatar.
-      setUser((prev) =>
-        prev && prev.vk_id === ctx.profile!.vk_id
-          ? { ...prev, first_name: ctx.profile!.first_name, last_name: ctx.profile!.last_name, photo_url: ctx.profile!.photo_url, isGroupAdmin: ctx.isGroupAdmin }
-          : prev
-      );
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [urlVkId]);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    (async () => {
-      const gid = Number(launchParams.vk_group_id ?? localStorage.getItem(TEST_GROUP_KEY) ?? '0') || 0;
       try {
-        const s = await withTimeout(
-          bootstrap(user.vk_id, gid, user.isGroupAdmin, {
-            first_name: user.first_name,
-            last_name: user.last_name,
-            photo_url: user.photo_url,
-          }),
-          10000
-        );
+        const ctx = await getVkLaunchContext();
         if (cancelled) return;
-        setGroupId(gid);
-        setState(s);
+        setGroupId(ctx.groupId);
+        setIsGroupAdmin(ctx.isGroupAdmin);
+        setIsVkLaunch(ctx.isVkLaunch);
+        if (ctx.profile) {
+          await registerOrLogin(ctx.profile);
+          await ensureMembership(ctx.profile.vk_id, ctx.groupId, ctx.isGroupAdmin);
+          if (cancelled) return;
+          setUser(ctx.profile);
+          saveUser(ctx.profile);
+        } else if (loadSavedUser()) {
+          const saved = loadSavedUser()!;
+          await registerOrLogin(saved);
+          await ensureMembership(saved.vk_id, ctx.groupId, ctx.isGroupAdmin);
+        }
       } catch (err) {
-        if (cancelled) return;
-        // Never hang on the loading screen: show the app with an error toast
-        // so the user can retry via the refresh button.
-        setGroupId(gid);
-        setState(emptyState());
-        showError(err instanceof Error ? err.message : 'Ошибка входа — нажмите «Обновить», чтобы повторить');
+        if (!cancelled) notifyError(err instanceof Error ? err.message : 'Ошибка входа');
+      } finally {
+        if (!cancelled) setVkChecking(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.vk_id]);
+  }, [notifyError]);
 
   const refresh = useCallback(async () => {
-    if (!user || groupId === null) return;
-    setRefreshing(true);
+    if (!user) return;
+    setLoading(true);
     try {
-      if (state === null) {
-        await registerOrLogin(user);
-        await ensureMembership(user.vk_id, groupId, user.isGroupAdmin);
-      }
-      await loadState(user.vk_id, groupId);
+      const next = await getAppState(user.vk_id, groupId);
+      setState(next);
     } catch (err) {
-      showError(err instanceof Error ? err.message : 'Ошибка загрузки');
+      notifyError(err instanceof Error ? err.message : 'Не удалось загрузить данные');
     } finally {
-      setRefreshing(false);
+      setLoading(false);
     }
-  }, [user, groupId, state, loadState]);
+  }, [user, groupId, notifyError]);
 
   useEffect(() => {
-    if (!user || groupId === null) return;
-    const id = setInterval(() => {
-      refresh();
-    }, 20000);
-    return () => clearInterval(id);
-  }, [user, groupId, refresh]);
+    if (user && !vkChecking) {
+      void refresh();
+    }
+  }, [user, vkChecking, refresh]);
 
-  const handleTestLogin = async () => {
-    if (loggingIn || !testId.trim()) return;
-    setLoggingIn(true);
+  const prevPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || vkChecking || !state || state.me_status !== 'approved') return;
+    if (editingPoem || submitOpen || tab === 'manage' || tab === 'collection' || tab === 'platform') return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 20000);
+    return () => window.clearInterval(id);
+  }, [user, vkChecking, state, refresh, editingPoem, submitOpen, tab]);
+
+  const livePhase = useMemo(() => {
+    if (!state || !state.game) return 'no_game' as const;
+    return phaseOfGame(state.game, nowMs);
+  }, [state, nowMs]);
+
+  useEffect(() => {
+    if (prevPhaseRef.current && prevPhaseRef.current !== livePhase) {
+      void refresh();
+    }
+    prevPhaseRef.current = livePhase;
+  }, [livePhase, refresh]);
+
+  const winners = useMemo(() => {
+    if (!state || livePhase !== 'results') return [];
+    return computeWinners(state.poems);
+  }, [state, livePhase]);
+
+  const winnerPlaceByPoemId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const w of winners) {
+      for (const p of w.poems) map.set(p.id, w.place);
+    }
+    return map;
+  }, [winners]);
+
+  const orderedPoems = useMemo(() => {
+    if (!state) return [];
+    if (livePhase !== 'results') return state.poems;
+    return [...state.poems].sort((a, b) => b.likes_count - a.likes_count || a.number - b.number);
+  }, [state, livePhase]);
+
+  useEffect(() => {
+    if (!state || !state.game) return;
+    const lastSeen = localStorage.getItem(LAST_GAME_KEY);
+    if (lastSeen && lastSeen !== state.game.id) {
+      setEditingPoem(null);
+      setSubmitOpen(false);
+      setViewedAuthor(null);
+    }
+    localStorage.setItem(LAST_GAME_KEY, state.game.id);
+  }, [state]);
+
+  const handleManualLogin = async () => {
+    if (authBusy) return;
+    const cleaned = vkInput
+      .trim()
+      .replace(/^https?:\/\/(m\.)?vk\.com\/id/i, '')
+      .replace(/^id/i, '');
+    if (!/^\d+$/.test(cleaned)) {
+      notifyError('Введите числовой VK ID (например, 123456789)');
+      return;
+    }
+    const parts = nameInput.trim().split(/\s+/).filter(Boolean);
+    const first_name = parts[0] ?? 'Участник';
+    const last_name = parts.slice(1).join(' ');
+    setAuthBusy(true);
     try {
-      const gid = groupId ?? Number(localStorage.getItem(TEST_GROUP_KEY) ?? '0');
-      const vkId = testId.trim();
-      await registerOrLogin({ vk_id: vkId, first_name: 'Тест', last_name: vkId, photo_url: null });
-      await ensureMembership(vkId, gid, true);
-      const s = await loadState(vkId, gid);
-      setUser({ vk_id: vkId, first_name: 'Тест', last_name: vkId, photo_url: null, isGroupAdmin: true });
-      setGroupId(gid);
-      setState(s);
+      const profile: CurrentUser = { vk_id: cleaned, first_name, last_name, photo_url: null };
+      await registerOrLogin(profile);
+      await ensureMembership(profile.vk_id, groupId, isGroupAdmin);
+      setUser(profile);
+      saveUser(profile);
     } catch (err) {
-      showError(err instanceof Error ? err.message : 'Ошибка входа');
+      notifyError(err instanceof Error ? err.message : 'Ошибка входа');
     } finally {
-      setLoggingIn(false);
+      setAuthBusy(false);
     }
   };
 
-  const changeTestGroup = (raw: string) => {
-    const gid = Number(raw.replace(/\D/g, '')) || 0;
-    localStorage.setItem(TEST_GROUP_KEY, String(gid));
-    window.location.reload();
-  };
-
-  const phase = state?.phase ?? 'no_game';
-  const game = state?.game ?? null;
-  const poems = state?.poems ?? [];
-  const community = state?.community ?? null;
-  const meStatus = state?.me_status ?? null;
-  const needsSetup = Boolean(state && state.community_exists && !community?.initialized && state.is_admin);
-  const format = game?.format ?? community?.format ?? 'poetry';
-  const terms = termsFor(format);
-  const myCount = useMemo(() => poems.filter((p) => p.is_mine).length, [poems]);
-  const reviewBannedByMe = useMemo(() => poems.some((p) => p.is_mine && p.reviews_disabled), [poems]);
-  const placeMap = useMemo(
-    () => (phase === 'results' ? placeByPoemId(poems) : new Map<string, number>()),
-    [poems, phase]
-  );
-  const admin = state?.is_admin ?? false;
-  const pendingCount = state?.users_summary?.pending ?? 0;
-  const appHref = typeof window !== 'undefined' ? window.location.href.split('#')[0] : '';
-
-  const startEdit = (poem: Poem) => {
-    setEditingPoem(poem);
+  const handleLogout = () => {
+    setUser(null);
+    setState(null);
     setTab('game');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingPoem(null);
+    setSubmitOpen(false);
+    setViewedAuthor(null);
+    saveUser(null);
   };
 
-  const renderTestLogin = () => (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
-      <div className="card w-full max-w-sm p-6">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-800">
-            <Trophy className="h-7 w-7 text-white" />
-          </div>
-          <h1 className="text-2xl font-semibold text-stone-900">Турнир талантов</h1>
-          <p className="mt-1 text-sm text-stone-500">Анонимные творческие конкурсы</p>
+  if (vkChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-50">
+        <div className="text-center">
+          <Feather className="mx-auto h-8 w-8 animate-pulse text-emerald-800" />
+          <p className="font-ui mt-3 text-sm text-stone-500">Загрузка…</p>
         </div>
-        <div className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
-          ВКонтакте недоступен — открыт тестовый вход
-        </div>
-        <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="test-id">
-          Тестовый вход
-        </label>
-        <input
-          id="test-id"
-          value={testId}
-          onChange={(e) => setTestId(e.target.value)}
-          placeholder="Введите ID пользователя"
-          className="input"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleTestLogin();
-          }}
-        />
-        <button
-          onClick={handleTestLogin}
-          disabled={!testId.trim() || loggingIn}
-          className="btn-primary mt-3 w-full"
-        >
-          {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-          Войти
-        </button>
-        <p className="mt-3 text-center text-xs text-stone-400">
-          Тестовый вход получает права администратора сообщества
-        </p>
       </div>
-    </div>
-  );
+    );
+  }
 
   if (!user) {
-    return renderTestLogin();
-  }
-
-  if (groupId === null) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
-        <Loader2 className="h-6 w-6 animate-spin text-emerald-700" />
-      </div>
-    );
-  }
-
-  if (meStatus === 'pending') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
-        <div className="card w-full max-w-sm p-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100">
-            <Clock className="h-7 w-7 text-amber-700" />
+        <Toast message={toast} onClose={() => setToast(null)} />
+        <div className="card w-full max-w-md p-7">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white">
+            <Feather className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-semibold text-stone-900">Заявка отправлена</h1>
-          <p className="mt-2 text-sm leading-relaxed text-stone-600">
-            Ваша заявка на участие отправлена администраторам. Доступ откроется после проверки.
-          </p>
-          <button onClick={refresh} disabled={refreshing} className="btn-secondary mt-5 w-full">
-            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-            Проверить статус
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (meStatus === 'rejected') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
-        <div className="card w-full max-w-sm p-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100">
-            <XCircleIcon />
-          </div>
-          <h1 className="text-xl font-semibold text-stone-900">Доступ закрыт</h1>
-          <p className="mt-2 text-sm leading-relaxed text-stone-600">
-            Ваша заявка была отклонена администратором. Если вы считаете это ошибкой — свяжитесь с организаторами.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const headerChatHref = community?.chat_url?.trim() || '';
-
-  return (
-    <div className="min-h-screen bg-stone-50 pb-12">
-      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-800">
-              <Trophy className="h-5 w-5 text-white" />
+          <h1 className="text-center text-2xl font-semibold text-stone-900">Турнир талантов</h1>
+          <p className="font-ui mt-1 text-center text-sm text-stone-500">Творческие конкурсы в сообществах ВКонтакте</p>
+          <div className="mt-6 space-y-3">
+            <div>
+              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="vk-id">
+                Ваш VK ID
+              </label>
+              <input
+                id="vk-id"
+                value={vkInput}
+                onChange={(e) => setVkInput(e.target.value)}
+                placeholder="Например: 123456789 или https://vk.com"
+                className="input"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleManualLogin();
+                }}
+              />
             </div>
             <div>
-              <h1 className="text-base font-semibold leading-tight text-stone-900">Турнир талантов</h1>
-              <p className="font-ui text-xs text-stone-500">
-                {game ? `Выпуск №${game.number} · ${PHASE_LABELS[phase]}` : 'Конкурс ещё не начался'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {headerChatHref && (
-              <a
-                href={headerChatHref}
-                target="_blank"
-                rel="noreferrer"
-                className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-stone-600 transition hover:border-emerald-300 hover:text-emerald-800"
-                aria-label="Сообщество конкурса"
-                title="Сообщество конкурса"
-              >
-                <ExternalLink className="h-4 w-4" />
-                <span className="hidden sm:inline">Сообщество</span>
-              </a>
-            )}
-            <button
-              onClick={refresh}
-              disabled={refreshing}
-              className="rounded-xl border border-stone-300 bg-white p-2 text-stone-600 transition hover:bg-stone-100 disabled:opacity-50"
-              aria-label="Обновить данные"
-              title="Обновить"
-            >
-              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
-            <div className="flex items-center gap-2.5">
-              <a
-                href={`https://vk.com/id${user.vk_id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="shrink-0"
-              >
-                {user.photo_url ? (
-                  <img src={user.photo_url} alt="" className="h-9 w-9 rounded-full object-cover" />
-                ) : (
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-800 font-ui text-sm font-semibold text-white">
-                    {(user.first_name || user.vk_id).charAt(0).toUpperCase()}
-                  </div>
-                )}
-              </a>
-              <div className="text-right">
-                <a
-                  href={`https://vk.com/id${user.vk_id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-ui block text-sm font-medium text-stone-900 underline-offset-2 hover:underline"
-                >
-                  {[user.first_name, user.last_name].filter(Boolean).join(' ') || `id${user.vk_id}`}
-                </a>
-                <p className={`font-ui text-xs ${admin ? 'font-medium text-amber-700' : 'text-stone-500'}`}>
-                  {admin ? 'Админ' : 'Участник'}
-                  {isTestGroup && ' · тест'}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="mx-auto flex max-w-2xl gap-1 px-4 pb-2">
-          <button
-            onClick={() => setTab('game')}
-            className={`font-ui flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition sm:flex-none sm:px-3 ${
-              tab === 'game' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            Текущий конкурс
-          </button>
-          <button
-            onClick={() => setTab('archive')}
-            className={`font-ui flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition sm:flex-none sm:px-3 ${
-              tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            <History className="h-3.5 w-3.5" />
-            Архив
-          </button>
-          <button
-            onClick={() => setTab('collection')}
-            className={`font-ui flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition sm:flex-none sm:px-3 ${
-              tab === 'collection' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            {terms.collectionTab}
-          </button>
-          {admin && (
-            <button
-              onClick={() => setTab('manage')}
-              className={`font-ui flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition sm:flex-none sm:px-3 ${
-                tab === 'manage' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-              }`}
-            >
-              <Wrench className="h-3.5 w-3.5" />
-              Управление
-              {pendingCount > 0 && <span className="rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-amber-900">{pendingCount}</span>}
-            </button>
-          )}
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
-        {isTestGroup && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-sky-50 px-4 py-3 text-xs text-sky-900">
-            <span className="font-medium">Тестовый режим:</span>
-            <span>группа</span>
-            <input
-              defaultValue={String(groupId)}
-              onBlur={(e) => {
-                if (Number(e.target.value.replace(/\D/g, '')) !== groupId) changeTestGroup(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') changeTestGroup((e.target as HTMLInputElement).value);
-              }}
-              inputMode="numeric"
-              className="w-24 rounded-lg border border-sky-200 px-2 py-1 text-xs"
-              aria-label="Тестовый ID группы"
-            />
-            <span className="text-sky-700">— укажите ID сообщества ВК, чтобы посмотреть его конкурсы.</span>
-          </div>
-        )}
-
-        {tab === 'archive' && <GamesArchive user={user} groupId={groupId} isAdmin={admin} onOpenAuthor={openAuthor} onError={showError} />}
-
-        {tab === 'collection' && (
-          <AuthorCollection
-            viewerVkId={user.vk_id}
-            groupId={groupId}
-            format={format}
-            author={viewedAuthor ?? user}
-            currentGame={game ? { number: game.number, theme: game.theme } : null}
-            currentPoems={viewedAuthor ? (viewedAuthor.vk_id === user.vk_id ? poems : []) : poems}
-            isSelf={!viewedAuthor || viewedAuthor.vk_id === user.vk_id}
-            onBack={() => setViewedAuthor(null)}
-            onError={showError}
-            onSuccess={(m) => showToast('success', m)}
-          />
-        )}
-
-        {tab === 'manage' && admin && (
-          <AdminPanel
-            vkId={user.vk_id}
-            groupId={groupId}
-            isTestGroup={isTestGroup}
-            appHref={appHref}
-            community={community}
-            game={game ? { number: game.number, theme: game.theme, submission_deadline: game.submission_deadline, format: game.format } : null}
-            phase={phase}
-            poems={poems}
-            nextGameNumber={game ? game.number + 1 : 1}
-            pendingCount={pendingCount}
-            onChanged={refresh}
-            onError={showError}
-            onSuccess={(m) => showToast('success', m)}
-          />
-        )}
-
-        {tab === 'game' && (
-          <>
-            {needsSetup && <WelcomeSetup user={user} groupId={groupId} community={community} onSaved={refresh} onError={showError} onSuccess={(m) => showToast('success', m)} />}
-
-            {game && (
-              <section className="card p-5">
-                <p className="font-ui mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-emerald-800">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  Тема выпуска №{game.number}
-                </p>
-                <h2 className="text-xl font-semibold leading-tight text-stone-900">{game.theme}</h2>
-                <div className="font-ui mt-3 space-y-1.5 text-sm text-stone-600">
-                  <p className="flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-stone-400" />
-                    {terms.deadlineLabel} до: {formatMsk(game.submission_deadline)} МСК
-                    {phase === 'submission' && (
-                      <span className="ml-1 font-medium text-emerald-800">
-                        · осталось <Countdown targetIso={game.submission_deadline} onExpire={refresh} />
-                      </span>
-                    )}
-                  </p>
-                  <p className="flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-stone-400" />
-                    Голосование до: {formatMsk(game.voting_deadline)} МСК
-                    {phase === 'voting' && (
-                      <span className="ml-1 font-medium text-emerald-800">
-                        · осталось <Countdown targetIso={game.voting_deadline} onExpire={refresh} />
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </section>
-            )}
-
-            {phase === 'no_game' && !needsSetup && <EmptyState text="Администратор ещё не создал выпуск. Загляните позже!" />}
-
-            {phase === 'submission' && (
-              <SubmitPoemForm
-                key={editingPoem ? editingPoem.id : 'new'}
-                vkId={user.vk_id}
-                groupId={groupId}
-                format={format}
-                myCount={myCount}
-                allowDisableReviews={game?.allow_disable_reviews ?? false}
-                defaultReviewsDisabled={state?.default_reviews_disabled ?? false}
-                onSubmitted={() => {
-                  setEditingPoem(null);
-                  refresh();
-                }}
-                onError={showError}
-                editing={
-                  editingPoem
-                    ? {
-                        poemId: editingPoem.id,
-                        title: editingPoem.title,
-                        body: editingPoem.body,
-                        reviewsDisabled: editingPoem.reviews_disabled,
-                      }
-                    : null
-                }
-                onCancelEdit={() => setEditingPoem(null)}
-              />
-            )}
-
-            {phase === 'results' && <WinnersBlock poems={poems} onOpenAuthor={openAuthor} />}
-
-            {phase !== 'no_game' && (
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-ui text-sm font-semibold uppercase tracking-wide text-stone-500">
-                    {phase === 'submission' && terms.feedLabel}
-                    {phase === 'voting' && 'Голосование'}
-                    {phase === 'results' && terms.resultsItemsLabel}
-                  </h2>
-                  <button
-                    onClick={refresh}
-                    disabled={refreshing}
-                    className="font-ui inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-100 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                    Обновить ленту
-                  </button>
-                </div>
-                {poems.length === 0 ? (
-                  <EmptyState text={phase === 'submission' ? terms.emptyFeed : 'Работ пока нет.'} />
-                ) : (
-                  poems.map((poem) => (
-                    <PoemCard
-                      key={poem.id}
-                      poem={poem}
-                      game={game!}
-                      groupId={groupId}
-                      user={user}
-                      reviewBannedByMe={reviewBannedByMe}
-                      place={placeMap.get(poem.id)}
-                      onChanged={refresh}
-                      onError={showError}
-                      onSuccess={(m) => showToast('success', m)}
-                      onEdit={startEdit}
-                      onOpenAuthor={phase === 'results' ? openAuthor : undefined}
-                    />
-                  ))
-                )}
-              </section>
-            )}
-          </>
-        )}
-      </main>
-
-      {toast && <Toast kind={toast.kind} message={toast.message} onClose={() => setToast(null)} />}
-    </div>
-  );
-}
-
-function XCircleIcon() {
-  return (
-    <svg className="h-7 w-7 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M15 9l-6 6M9 9l6 6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export default App;
+              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="vk-name">
+                Имя и фамилия
+              </label>
+              <input
+                id="vk-name"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Анна Ахматова"
+                className="input"
+                onKeyDown={(e) => {
