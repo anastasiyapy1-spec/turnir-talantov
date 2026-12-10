@@ -230,3 +230,127 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
                     <div className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-800 font-ui text-[10px] text-white">
                       {liker.first_name.charAt(0) || '?'}
                     </div>
+                  )}
+                  <span className="font-ui text-xs text-stone-700">
+                    {[liker.first_name, liker.last_name].filter(Boolean).join(' ')}
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+          {canShare && (
+            <button
+              onClick={handleShare}
+              disabled={sharing}
+              className="font-ui ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-900 disabled:opacity-50"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {sharing ? 'Публикуем…' : 'Поделиться результатом'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {showReviewForm && (
+        <div className="border-t border-stone-100 px-5 py-3">
+          <div className="flex gap-2">
+            <input
+              value={reviewBody}
+              onChange={(e) => setReviewBody(e.target.value)}
+              placeholder="Анонимная рецензия…"
+              maxLength={1000}
+              disabled={reviewBlockedByBan}
+              className="input flex-1"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleReview();
+              }}
+            />
+            <button
+              onClick={handleReview}
+              disabled={reviewBlockedByBan || !reviewBody.trim() || sendingReview}
+              className="btn-primary shrink-0 px-3"
+              aria-label="Отправить рецензию"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!reviewsAllowed && (canVote || phase === 'results' || readOnly) && (
+        <div className="font-ui flex items-center gap-1.5 border-t border-stone-100 px-5 py-2.5 text-xs text-stone-400">
+          <MessageSquareOff className="h-3.5 w-3.5" />
+          Автор запретил рецензии к этой работе
+        </div>
+      )}
+
+      {(reviewsVisible || showReviewForm) && (
+        <div className="border-t border-stone-100">
+          {reviewsVisible && (
+            <button
+              onClick={() => setReviewsOpen(!reviewsOpen)}
+              className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
+            >
+              <span className="flex items-center gap-1.5">
+                <Shield className="h-3.5 w-3.5 text-stone-400" />
+                Рецензии ({poem.reviews.length})
+              </span>
+              {reviewsOpen ? (
+                <ChevronUp className="h-4 w-4 text-stone-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-stone-400" />
+              )}
+            </button>
+          )}
+          {reviewsOpen && reviewsVisible && (
+            <div className="space-y-2 bg-stone-50/60 px-5 pb-3">
+              {poem.reviews.map((review) => (
+                <div key={review.id} className="rounded-xl bg-white px-3.5 py-2.5">
+                  <p className="text-sm leading-relaxed text-stone-700">{review.body}</p>
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <span className="font-ui flex items-center gap-1 text-xs text-stone-400">
+                      <Shield className="h-3 w-3" />
+                      Анонимно · {formatMsk(review.created_at)}
+                    </span>
+                    {canModerate && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await deleteReview(user.vk_id, groupId, review.id);
+                            onChanged();
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Ошибка');
+                          }
+                        }}
+                        className="font-ui text-xs text-red-600 hover:underline"
+                      >
+                        Удалить
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!readOnly && (poem.is_mine || canModerate) && phase !== 'results' && (
+        <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-2.5">
+          {poem.is_mine && phase === 'submission' && (
+            <button onClick={() => onEdit(poem)} className="btn-secondary px-3 py-1.5 text-xs">
+              <PenLine className="h-3.5 w-3.5" />
+              Редактировать
+            </button>
+          )}
+          {poem.is_mine && (
+            <button onClick={handleDelete} disabled={deleting} className="btn-danger px-3 py-1.5 text-xs">
+              <Trash2 className="h-3.5 w-3.5" />
+              Удалить
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
