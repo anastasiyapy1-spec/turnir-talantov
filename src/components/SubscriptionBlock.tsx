@@ -36,7 +36,7 @@ const PLANS = [
     key: 'club' as const,
     name: 'Клубный',
     monthPrice: 190,
-    yearPrice: 1824, // 190 * 12 * 0.8 (152 ₽/мес)
+    yearPrice: 1824,
     description: 'Для регулярных конкурсов в сообществе',
     features: [
       'Безлимитное количество игр',
@@ -51,7 +51,7 @@ const PLANS = [
     key: 'premium' as const,
     name: 'Фестиваль',
     monthPrice: 490,
-    yearPrice: 4704, // 490 * 12 * 0.8 (392 ₽/мес)
+    yearPrice: 4704,
     description: 'Полный безлимит и гибкие настройки',
     features: [
       'Безлимит игр и участников',
@@ -105,7 +105,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
     if (!checkoutPlan || busy) return;
     setBusy(true);
     try {
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, 800));
       onSuccess(
         `Заявка на тариф «${checkoutPlan === 'premium' ? 'Фестиваль' : 'Клубный'}» (${billing === 'year' ? 'год' : 'месяц'}, ${checkoutPrice} ₽) принята (${PAYMENT_LABELS[payment]}). Подписка активируется после подтверждения оплаты.`
       );
@@ -187,7 +187,12 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
         {PLANS.map((plan) => {
           const current = (subscription?.effective_plan ?? subscription?.plan) === plan.key;
           const active = subscription?.is_paid_active && current;
-          const displayPrice = plan.monthPrice === 0 ? '0 ₽' : billing === 'year' ? `${plan.yearPrice.toLocaleString('ru-RU')} ₽` : `${plan.monthPrice} ₽`;
+          const displayPrice =
+            plan.monthPrice === 0
+              ? '0 ₽'
+              : billing === 'year'
+                ? `${plan.yearPrice.toLocaleString('ru-RU')} ₽`
+                : `${plan.monthPrice} ₽`;
           const displayPeriod = plan.monthPrice === 0 ? '' : billing === 'year' ? '/ год' : '/ мес.';
 
           return (
@@ -240,7 +245,6 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
         })}
       </div>
 
-      {/* Быстрый ввод промокода прямо под тарифами */}
       <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/70 p-3">
         <label className="font-ui mb-1.5 block text-xs font-medium text-stone-700" htmlFor="promo-inline">
           Есть промокод? Активируйте тариф бесплатно
@@ -248,3 +252,4 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
         <div className="flex gap-2">
           <input
             id="promo-inline"
+            value={promo}
