@@ -2,6 +2,7 @@ export type ContestFormat = 'poetry' | 'prose' | 'song_lyrics' | 'creative';
 export type AccessMode = 'open' | 'closed';
 export type MemberStatus = 'pending' | 'approved' | 'rejected';
 export type MemberRole = 'user' | 'admin';
+export type SubscriptionPlan = 'free_trial' | 'club' | 'premium';
 
 export interface CurrentUser {
   vk_id: string;
@@ -56,6 +57,7 @@ export interface Game {
   submission_deadline: string;
   voting_deadline: string;
   allow_disable_reviews: boolean;
+  max_poems_per_author?: number;
 }
 
 export type Phase = 'no_game' | 'submission' | 'voting' | 'results';
@@ -67,6 +69,8 @@ export interface AppState {
   phase: Phase;
   me_status: MemberStatus | null;
   is_admin: boolean;
+  is_super_admin?: boolean;
+  effective_plan?: SubscriptionPlan;
   default_reviews_disabled: boolean;
   users_summary: { pending: number; approved: number } | null;
   poems: Poem[];
@@ -91,6 +95,60 @@ export interface CollectionGame {
   theme: string;
   finished: boolean;
   poems: Poem[];
+}
+
+export interface SuperAdminCommunityRow {
+  vk_group_id: number;
+  format: ContestFormat;
+  access_mode: AccessMode;
+  chat_url: string;
+  initialized: boolean;
+  created_at: string;
+  plan: SubscriptionPlan;
+  effective_plan: SubscriptionPlan;
+  expires_at: string | null;
+  games_created: number;
+  approved_members: number;
+  pending_members: number;
+  chief_admin: { vk_id: string; first_name: string; last_name: string } | null;
+  last_game: {
+    number: number;
+    phase: Phase;
+    poems_count: number;
+    voting_deadline: string;
+  } | null;
+}
+
+export interface SuperAdminPromocodeRow {
+  code: string;
+  plan: 'club' | 'premium';
+  duration_days: number;
+  max_uses: number;
+  used_count: number;
+  expires_at: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SuperAdminErrorRow {
+  id: string;
+  vk_group_id: number | null;
+  vk_id: string | null;
+  context: string;
+  message: string;
+  created_at: string;
+}
+
+export interface SuperAdminDashboard {
+  stats: {
+    communities_total: number;
+    paid_active: number;
+    games_total: number;
+    users_total: number;
+  };
+  communities: SuperAdminCommunityRow[];
+  promocodes: SuperAdminPromocodeRow[];
+  errors: SuperAdminErrorRow[];
 }
 
 export function displayName(p: { first_name: string; last_name: string }): string {
