@@ -135,3 +135,9 @@ export function termsFor(format: ContestFormat | string | null | undefined): For
   if (format && format in FORMAT_TERMS) return FORMAT_TERMS[format as ContestFormat];
   return FORMAT_TERMS.poetry;
 }
+export const FORMAT_OPTIONS: { value: ContestFormat; label: string; hint: string }[] = [
+  { value: 'poetry', label: 'Поэзия', hint: 'Стихотворения и поэмы' },
+  { value: 'prose', label: 'Проза', hint: 'Рассказы, миниатюры и эссе' },
+  { value: 'song_lyrics', label: 'Тексты песен', hint: 'Песенная поэзия' },
+  { value: 'creative', label: 'Творчество', hint: 'Свободный литературный формат' },
+];
