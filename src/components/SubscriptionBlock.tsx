@@ -253,3 +253,74 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
           <input
             id="promo-inline"
             value={promo}
+            onChange={(e) => setPromo(e.target.value.toUpperCase())}
+            placeholder="Например, TALENT30"
+            className="input flex-1 bg-white text-sm"
+          />
+          <button onClick={handlePromo} disabled={!promo.trim() || busy} className="btn-secondary shrink-0 px-3 text-xs">
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ticket className="h-3.5 w-3.5" />}
+            Применить
+          </button>
+        </div>
+      </div>
+
+      {isTestGroup && (
+        <div className="mt-3 rounded-xl bg-sky-50 px-4 py-3">
+          <p className="font-ui mb-2 flex items-center gap-1.5 text-xs font-medium text-sky-900">
+            <Gift className="h-3.5 w-3.5" />
+            Тестовый режим (группа 0)
+          </p>
+          <button onClick={handleTestActivate} disabled={busy} className="btn-secondary text-xs">
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PartyPopper className="h-3.5 w-3.5" />}
+            Активировать тестовую подписку на 30 дней
+          </button>
+        </div>
+      )}
+
+      {checkoutPlan && selectedPlanObj && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-4 sm:items-center" onClick={() => !busy && setCheckoutPlan(null)}>
+          <div className="card w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-stone-900">Оформление подписки</h3>
+                <p className="font-ui text-xs text-stone-500">
+                  Тариф «{selectedPlanObj.name}» ({billing === 'year' ? '1 год со скидкой 20%' : '1 месяц'}) — {checkoutPrice.toLocaleString('ru-RU')} ₽
+                </p>
+              </div>
+              <button onClick={() => setCheckoutPlan(null)} disabled={busy} className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100" aria-label="Закрыть">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4">
+              <p className="font-ui mb-2 text-sm font-medium text-stone-700">Способ оплаты</p>
+              <div className="grid gap-2">
+                {(['vk_pay', 'card', 'sbp'] as PaymentMethod[]).map((m) => (
+                  <label
+                    key={m}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition ${
+                      payment === m ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    <input type="radio" name="payment" checked={payment === m} onChange={() => setPayment(m)} className="h-4 w-4 accent-emerald-800" />
+                    {PAYMENT_LABELS[m]}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <button onClick={handleCheckout} disabled={busy} className="btn-primary w-full">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+              Оплатить {checkoutPrice.toLocaleString('ru-RU')} ₽
+            </button>
+            <p className="mt-3 text-center text-xs text-stone-400">
+              После подключения ЮKassa подписка будет активироваться автоматически сразу после оплаты.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type { SubscriptionState };
