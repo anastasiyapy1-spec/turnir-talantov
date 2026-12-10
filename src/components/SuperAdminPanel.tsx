@@ -262,3 +262,171 @@ export function SuperAdminPanel({ vkId, onError, onSuccess }: Props) {
                 onClick={() => handleTogglePromo(p.code, p.is_active)}
                 disabled={busy}
                 className={`font-ui rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  p.is_active ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                }`}
+              >
+                {p.is_active ? 'Отключить' : 'Включить'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <Building2 className="h-4 w-4 text-emerald-700" />
+            Подключённые сообщества ({filteredCommunities.length})
+          </h3>
+          <div className="font-ui flex flex-wrap gap-1 text-xs">
+            {[
+              { id: 'all', label: 'Все' },
+              { id: 'paid', label: 'Платные' },
+              { id: 'trial', label: 'Триал' },
+              { id: 'uninitialized', label: 'Не настроены' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setFilter(tab.id as typeof filter)}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  filter === tab.id ? 'bg-emerald-800 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {filteredCommunities.map((c) => {
+            const isPaid = c.effective_plan === 'club' || c.effective_plan === 'premium';
+            return (
+              <div key={c.vk_group_id} className="rounded-xl border border-stone-200 bg-stone-50/40 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      {c.vk_group_id > 0 ? (
+                        <a
+                          href={`https://vk.com{c.vk_group_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-ui text-sm font-semibold text-emerald-900 underline-offset-2 hover:underline"
+                        >
+                          Сообщество club{c.vk_group_id}
+                        </a>
+                      ) : (
+                        <span className="font-ui text-sm font-semibold text-stone-700">Тестовый стенд (группа 0)</span>
+                      )}
+                      <span
+                        className={`font-ui rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          isPaid ? 'bg-amber-100 text-amber-900' : 'bg-stone-200 text-stone-700'
+                        }`}
+                      >
+                        {PLAN_NAMES[c.effective_plan]}
+                        {isPaid && c.expires_at ? ` до ${formatDate(c.expires_at)}` : ''}
+                      </span>
+                    </div>
+
+                    {c.chief_admin && (
+                      <p className="font-ui mt-1 text-xs text-stone-600">
+                        Главный админ:{' '}
+                        <a
+                          href={`https://vk.com{c.chief_admin.vk_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-emerald-800 hover:underline"
+                        >
+                          {[c.chief_admin.first_name, c.chief_admin.last_name].filter(Boolean).join(' ') || `id${c.chief_admin.vk_id}`}
+                        </a>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="font-ui text-right text-xs text-stone-500">
+                    <p className="flex items-center justify-end gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      {c.approved_members} уч. {c.pending_members > 0 ? `(+${c.pending_members} ждут)` : ''}
+                    </p>
+                    <p className="mt-0.5">Выпусков: {c.games_created}</p>
+                  </div>
+                </div>
+                <div className="font-ui mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs text-stone-600">
+                  {!c.initialized ? (
+                    <span className="flex items-center gap-1 text-amber-700">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Застряли на стартовой настройке
+                    </span>
+                  ) : c.last_game ? (
+                    <span className="flex items-center gap-1 text-emerald-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Выпуск №{c.last_game.number}: {PHASE_NAMES[c.last_game.phase]} · работ: {c.last_game.poems_count}
+                    </span>
+                  ) : (
+                    <span>Настроено, но первый выпуск ещё не создан</span>
+                  )}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => handleGrantPlan(c.vk_group_id, 'club', 30)}
+                    disabled={busy}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    <Crown className="h-3 w-3 text-emerald-700" />
+                    +30 дн. Клубный
+                  </button>
+                  <button
+                    onClick={() => handleGrantPlan(c.vk_group_id, 'premium', 30)}
+                    disabled={busy}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    <Crown className="h-3 w-3 text-amber-600" />
+                    +30 дн. Фестиваль
+                  </button>
+                  <button
+                    onClick={() => handleGrantPlan(c.vk_group_id, 'premium', 365)}
+                    disabled={busy}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    +1 год Фестиваль
+                  </button>
+                  {c.chief_admin && (
+                    <button
+                      onClick={() => handleResetTrial(c.chief_admin!.vk_id)}
+                      disabled={busy}
+                      title="Разрешить этому админу ещё один бесплатный триал"
+                      className="font-ui ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-stone-500 hover:bg-stone-200"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Сбросить триал админу
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {data.errors.length > 0 && (
+        <div className="card p-5">
+          <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-red-800">
+            <AlertTriangle className="h-4 w-4" />
+            Последние ошибки сервиса ({data.errors.length})
+          </h3>
+          <div className="space-y-2">
+            {data.errors.map((e) => (
+              <div key={e.id} className="rounded-xl bg-red-50 px-3.5 py-2 text-xs text-red-900">
+                <p className="font-medium">
+                  {formatDate(e.created_at)} · club{e.vk_group_id ?? 0} · id{e.vk_id ?? '?'} ({e.context})
+                </p>
+                <p className="mt-0.5 text-red-700">{e.message}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
