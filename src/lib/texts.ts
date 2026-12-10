@@ -8,7 +8,6 @@ export function buildAnthologyText(
   game: { number: number; theme: string; format?: ContestFormat },
   poems: Poem[]
 ): string {
-  const t = termsFor(game.format);
   const parts: string[] = [`Турнир талантов — Выпуск №${game.number}`, `Тема: ${game.theme}`];
   for (const p of poems) {
     parts.push(POEM_SEPARATOR);
@@ -42,7 +41,6 @@ export function buildResultsText(
   game: { number: number; theme: string; format?: ContestFormat },
   poems: Poem[]
 ): string {
-  const t = termsFor(game.format);
   const winners = computeWinners(poems).sort((a, b) => a.place - b.place);
   const parts: string[] = [`Победители ${game.number} выпуска «Турнир талантов»:`, `Тема: «${game.theme}»`];
   for (const w of winners) {
@@ -82,15 +80,15 @@ export function buildPersonalCollectionText(
 }
 
 export function buildInvitationText(
-  game: { number: number; theme: string; submission_deadline: string; format?: ContestFormat },
-  appHref: string
+  game: { number: number; theme: string; submission_deadline: string; format?: ContestFormat; max_poems_per_author?: number },
+  _appHref?: string
 ): string {
-  const t = termsFor(game.format);
+  const maxWorks = game.max_poems_per_author ?? 3;
   return [
     `🖋 Стартовал ${game.number} выпуск конкурса «Турнир талантов»!`,
     `Тема: «${game.theme}»`,
     `Приём работ открыт до ${formatMsk(game.submission_deadline)} МСК.`,
-    `Отправляйте от 1 до 3 произведений: ${appHref}`,
+    `Отправляйте от 1 до ${maxWorks} произведений прямо в приложении по кнопке ниже 👇`,
     'Ждём ваши работы и вдохновения! ✨',
   ].join('\n');
 }
