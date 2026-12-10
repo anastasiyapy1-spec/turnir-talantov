@@ -779,4 +779,103 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                       >
                         <Check className="h-3.5 w-3.5" />
                       </button>
-                      <button
+                                           <button
+                        onClick={() => runAction(() => rejectUser(user.vk_id, groupId, row.vk_id), 'Заявка отклонена')}
+                        disabled={busy}
+                        className="btn-danger px-2.5 py-1 text-xs"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {loading ? (
+              <p className="font-ui text-xs text-stone-400">Загрузка…</p>
+            ) : (
+              <div className="space-y-2">
+                {otherUsers.map((row) => {
+                  const isMe = row.vk_id === user.vk_id;
+                  return (
+                    <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-100 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <a
+                          href={`https://vk.com{row.vk_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-ui flex items-center gap-1 text-sm font-medium text-stone-800 hover:underline"
+                        >
+                          <span className="truncate">{displayName(row)}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
+                        </a>
+                        <p className="font-ui text-xs text-stone-500">
+                          {roleLabel(row.role)} · {statusLabel(row.status)}
+                        </p>
+                      </div>
+                      {!isMe && (
+                        <div className="flex shrink-0 gap-1.5">
+                          {row.status !== 'approved' ? (
+                            <button
+                              onClick={() => runAction(() => approveUser(user.vk_id, groupId, row.vk_id), 'Одобрен')}
+                              disabled={busy}
+                              className="btn-secondary px-2.5 py-1 text-xs"
+                              title="Одобрить"
+                            >
+                              <UserCheck className="h-3.5 w-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => runAction(() => blockUser(user.vk_id, groupId, row.vk_id), 'Заблокирован')}
+                              disabled={busy}
+                              className="btn-danger px-2.5 py-1 text-xs"
+                              title="Заблокировать"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              onClick={() =>
+                                runAction(
+                                  () => setRole(user.vk_id, groupId, row.vk_id, row.role === 'admin' ? 'user' : 'admin'),
+                                  row.role === 'admin' ? 'Права админа сняты' : 'Назначен админом'
+                                )
+                              }
+                              disabled={busy}
+                              className="btn-secondary px-2.5 py-1 text-xs"
+                              title={row.role === 'admin' ? 'Снять права админа' : 'Сделать админом'}
+                            >
+                              {row.role === 'admin' ? <ShieldOff className="h-3.5 w-3.5" /> : <Shield className="h-3.5 w-3.5" />}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {paywallOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-4 sm:items-center" onClick={() => setPaywallOpen(false)}>
+          <div className="card w-full max-w-md p-6 text-center" onClick={(e) => e.stopPropagation()}>
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+              <Crown className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-semibold text-stone-900">Нужна подписка</h3>
+            <p className="font-ui mt-2 text-sm text-stone-600">{paywallMessage}</p>
+            <button onClick={() => setPaywallOpen(false)} className="btn-primary mt-5 w-full">
+              Выбрать тариф
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
