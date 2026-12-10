@@ -314,3 +314,359 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
   const handleSendInvite = async () => {
     if (!currentGame) return;
+    const text = buildInvitationText(currentGame, appShareLink);
+    try {
+      const result = await shareToChat(text, appShareLink);
+      onSuccess(result === 'shared' ? 'Приглашение отправлено' : 'Приглашение скопировано — отправьте в беседу');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось отправить');
+    }
+  };
+
+  const handleCopyInvite = async () => {
+    if (!currentGame) return;
+    try {
+      await navigator.clipboard.writeText(`${buildInvitationText(currentGame, appShareLink)}\n${appShareLink}`);
+      onSuccess('Приглашение скопировано');
+    } catch {
+      onError('Не удалось скопировать');
+    }
+  };
+
+  const pendingUsers = users.filter((u) => u.status === 'pending');
+  const otherUsers = users.filter((u) => u.status !== 'pending');
+  const isAdmin = true;
+  const terms = termsFor(currentGame?.format ?? gameFormat);
+
+  const subscriptionBadge = (() => {
+    if (!subscription) return null;
+    if (subscription.is_paid_active) {
+      const name = subscription.plan === 'premium' ? 'Фестиваль' : 'Клубный';
+      return `${name}${subscription.expires_at ? ` до ${formatEndDate(subscription.expires_at)}` : ''}`;
+    }
+    return subscription.can_create_game ? 'Пробный (1 выпуск)' : 'Пробный исчерпан';
+  })();
+
+  return (
+    <div className="space-y-4">
+      <SubscriptionBlock
+        user={user}
+        groupId={groupId}
+        isTestGroup={groupId === 0}
+        subscription={subscription}
+        onRefresh={() => {
+          void loadSubscription();
+          onRefresh();
+        }}
+        onError={onError}
+        onSuccess={onSuccess}
+      />
+
+      <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('create')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <CalendarPlus className="h-4 w-4 text-emerald-700" />
+            Создать новый выпуск
+            {subscriptionBadge && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+                <Crown className="h-3 w-3" />
+                {subscriptionBadge}
+              </span>
+            )}
+          </span>
+          {openSection === 'create' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
+        </button>
+
+        {openSection === 'create' && (
+          <div className="space-y-3 border-t border-stone-100 p-5">
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="font-ui mb-1 block text-xs text-stone-500">Номер</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={gameNumber}
+                  onChange={(e) => setGameNumber(Math.max(1, Number(e.target.value)))}
+                  className="input"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="font-ui mb-1 block text-xs text-stone-500">Тема конкурса</label>
+                <input
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value)}
+                  placeholder="Например: Осенний ветер"
+                  maxLength={200}
+                  className="input"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="font-ui mb-1.5 block text-xs font-medium text-stone-600">Формат конкурса</label>
+              <div className="grid grid-cols-2 gap-2">
+                {FORMAT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setGameFormat(opt.value)}
+                    className={`font-ui rounded-xl border p-2.5 text-left transition ${
+                      gameFormat === opt.value
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                        : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold">{opt.label}</p>
+                    <p className="mt-0.5 text-[11px] text-stone-500">{opt.hint}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="font-ui mb-1.5 block text-xs font-medium text-stone-600">Режим участия</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGameAccessMode('open')}
+                  className={`font-ui rounded-xl border p-2.5 text-left transition ${
+                    gameAccessMode === 'open'
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                      : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold">Открытый конкурс</p>
+                  <p className="mt-0.5 text-[11px] text-stone-500">Любой участник входит сразу без одобрения</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGameAccessMode('closed')}
+                  className={`font-ui rounded-xl border p-2.5 text-left transition ${
+                    gameAccessMode === 'closed'
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                      : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold">Закрытый клуб</p>
+                  <p className="mt-0.5 text-[11px] text-stone-500">Вход только после одобрения админом</p>
+                </button>
+              </div>
+            </div>
+              {phase === 'submission' && (
+                <div className="space-y-2 border-t border-stone-100 pt-3">
+                  <p className="font-ui text-xs font-medium text-stone-500">Добавить работу за участника</p>
+                  <input
+                    value={addAuthorRef}
+                    onChange={(e) => setAddAuthorRef(e.target.value)}
+                    placeholder="VK ID или ссылка https://vk.com"
+                    className="input"
+                  />
+                  <input
+                    value={addTitle}
+                    onChange={(e) => setAddTitle(e.target.value)}
+                    placeholder="Название (необязательно)"
+                    maxLength={200}
+                    className="input"
+                  />
+                  <textarea
+                    value={addBody}
+                    onChange={(e) => setAddBody(e.target.value)}
+                    placeholder={terms.bodyPlaceholder}
+                    rows={4}
+                    maxLength={5000}
+                    className="input resize-y"
+                  />
+                  <button
+                    onClick={handleAdminAddPoem}
+                    disabled={busy || !addAuthorRef.trim() || !addBody.trim()}
+                    className="btn-secondary w-full"
+                  >
+                    Добавить работу
+                  </button>
+                </div>
+              )}
+
+              {phase === 'voting' && poems.length > 0 && (
+                <div className="space-y-2 border-t border-stone-100 pt-3">
+                  <p className="font-ui text-xs font-medium text-stone-500">Учёт голоса или рецензии читателя из беседы</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      value={readerRef}
+                      onChange={(e) => setReaderRef(e.target.value)}
+                      placeholder="Имя или VK ID"
+                      className="input col-span-2"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={poems.length}
+                      value={readerPoemNumber}
+                      onChange={(e) => setReaderPoemNumber(Math.max(1, Number(e.target.value)))}
+                      placeholder="№"
+                      className="input"
+                    />
+                  </div>
+                  <button
+                    onClick={handleReaderLike}
+                    disabled={busy || !readerRef.trim()}
+                    className="btn-secondary w-full"
+                  >
+                    <Heart className="h-4 w-4" />
+                    Засчитать / снять голос за №{readerPoemNumber}
+                  </button>
+                  <div className="flex gap-2">
+                    <input
+                      value={readerReviewBody}
+                      onChange={(e) => setReaderReviewBody(e.target.value)}
+                      placeholder={`Рецензия к №${readerPoemNumber}…`}
+                      maxLength={1000}
+                      className="input flex-1"
+                    />
+                    <button
+                      onClick={handleReaderReview}
+                      disabled={busy || !readerReviewBody.trim()}
+                      className="btn-secondary shrink-0 px-3"
+                      aria-label="Добавить рецензию"
+                    >
+                      <MessageSquarePlus className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('members')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <Users className="h-4 w-4 text-emerald-700" />
+            Участники сообщества
+            {pendingUsers.length > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                +{pendingUsers.length}
+              </span>
+            )}
+          </span>
+          {openSection === 'members' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
+        </button>
+
+        {openSection === 'members' && (
+          <div className="space-y-4 border-t border-stone-100 p-5">
+            <div className="flex gap-2">
+              <input
+                value={approveRef}
+                onChange={(e) => setApproveRef(e.target.value)}
+                placeholder="Одобрить по VK ID или https://vk.com"
+                className="input flex-1"
+              />
+              <button
+                onClick={() =>
+                  runAction(async () => {
+                    await approveByVkId(user.vk_id, groupId, approveRef.trim());
+                    setApproveRef('');
+                  }, 'Участник добавлен и одобрен')
+                }
+                disabled={busy || !approveRef.trim()}
+                className="btn-primary shrink-0 px-3.5"
+              >
+                <UserPlus className="h-4 w-4" />
+              </button>
+            </div>
+
+            {pendingUsers.length > 0 && (
+              <div className="space-y-2">
+                <p className="font-ui text-xs font-medium text-amber-800">Ожидают одобрения ({pendingUsers.length})</p>
+                {pendingUsers.map((row) => (
+                  <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/70 px-3.5 py-2.5">
+                    <a
+                      href={`https://vk.com{row.vk_id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-ui flex min-w-0 items-center gap-1.5 text-sm font-medium text-stone-800 hover:underline"
+                    >
+                      <span className="truncate">{displayName(row)}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
+                    </a>
+                    <div className="flex shrink-0 gap-1.5">
+                      <button
+                        onClick={() => runAction(() => approveUser(user.vk_id, groupId, row.vk_id), 'Заявка одобрена')}
+                        disabled={busy}
+                        className="btn-primary px-2.5 py-1 text-xs"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => runAction(() => rejectUser(user.vk_id, groupId, row.vk_id), 'Заявка отклонена')}
+                        disabled={busy}
+                        className="btn-danger px-2.5 py-1 text-xs"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {loading ? (
+              <p className="font-ui text-xs text-stone-400">Загрузка…</p>
+            ) : (
+              <div className="space-y-2">
+                {otherUsers.map((row) => {
+                  const isMe = row.vk_id === user.vk_id;
+                  return (
+                    <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-100 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <a
+                          href={`https://vk.com{row.vk_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-ui flex items-center gap-1 text-sm font-medium text-stone-800 hover:underline"
+                        >
+                          <span className="truncate">{displayName(row)}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
+                        </a>
+                        <p className="font-ui text-xs text-stone-500">
+                          {roleLabel(row.role)} · {statusLabel(row.status)}
+                        </p>
+                      </div>
+                      {!isMe && (
+                        <div className="flex shrink-0 gap-1.5">
+                          {row.status !== 'approved' ? (
+                            <button
+                              onClick={() => runAction(() => approveUser(user.vk_id, groupId, row.vk_id), 'Одобрен')}
+                              disabled={busy}
+                              className="btn-secondary px-2.5 py-1 text-xs"
+                              title="Одобрить"
+                            >
+                              <UserCheck className="h-3.5 w-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => runAction(() => blockUser(user.vk_id, groupId, row.vk_id), 'Заблокирован')}
+                              disabled={busy}
+                              className="btn-danger px-2.5 py-1 text-xs"
+                              title="Заблокировать"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              onClick={() =>
+                                runAction(
+                                  () => setRole(user.vk_id, groupId, row.vk_id, row.role === 'admin' ? 'user' : 'admin'),
+                                  row.role === 'admin' ? 'Права админа сняты' : 'Назначен админом'
+                                )
+                              }
+                              disabled={busy}
