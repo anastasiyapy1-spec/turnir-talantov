@@ -15,34 +15,50 @@ interface Props {
 }
 
 type PaymentMethod = 'vk_pay' | 'card' | 'sbp';
+type BillingCycle = 'month' | 'year';
 
 const PLANS = [
   {
     key: 'free_trial' as const,
     name: 'Старт (Пробный)',
-    price: '0 ₽',
-    period: '',
-    description: '1 полноценный выпуск для знакомства с сервисом',
-    features: ['Один полный выпуск конкурса', 'Анонимное голосование', 'Призовые рамки и архив'],
+    monthPrice: 0,
+    yearPrice: 0,
+    description: '1 полноценный выпуск для знакомства (1 раз на аккаунт)',
+    features: [
+      '1 бесплатная игра (до 10 участников)',
+      'Анонимное голосование и призовые рамки',
+      'Доступны «Мой сборник» и «Архив»',
+      'Стандартные сроки этапов',
+    ],
     accent: 'border-stone-200 bg-white',
   },
   {
     key: 'club' as const,
     name: 'Клубный',
-    price: '490 ₽',
-    period: '/ мес.',
+    monthPrice: 190,
+    yearPrice: 1824, // 190 * 12 * 0.8 (152 ₽/мес)
     description: 'Для регулярных конкурсов в сообществе',
-    features: ['Безлимит выпусков и участников', 'Честное анонимное голосование', 'Призовые рамки 1–3 места', 'Архив и сборники авторов'],
+    features: [
+      'Безлимитное количество игр',
+      'До 30 участников в сообществе',
+      'Анонимное голосование и рецензии',
+      'Без разделов «Мой сборник» и «Архив»',
+    ],
     accent: 'border-emerald-500 bg-gradient-to-b from-emerald-50 to-white ring-1 ring-emerald-200',
     popular: true,
   },
   {
     key: 'premium' as const,
     name: 'Фестиваль',
-    price: '1 290 ₽',
-    period: '/ мес.',
-    description: 'Максимум для больших фестивалей',
-    features: ['Всё из тарифа «Клубный»', 'Своя обложка и название конкурса', 'Приоритетная поддержка'],
+    monthPrice: 490,
+    yearPrice: 4704, // 490 * 12 * 0.8 (392 ₽/мес)
+    description: 'Полный безлимит и гибкие настройки',
+    features: [
+      'Безлимит игр и участников',
+      'Открыты «Мой сборник» и «Архив»',
+      'Настройка сроков приёма и голосования',
+      'Выбор лимита работ на автора (1, 2, 3 или 5)',
+    ],
     accent: 'border-amber-400 bg-gradient-to-b from-amber-50 to-white ring-1 ring-amber-200',
   },
 ];
@@ -61,6 +77,7 @@ function formatDate(iso: string): string {
 }
 
 export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, onRefresh, onError, onSuccess }: Props) {
+  const [billing, setBilling] = useState<BillingCycle>('month');
   const [checkoutPlan, setCheckoutPlan] = useState<'club' | 'premium' | null>(null);
   const [payment, setPayment] = useState<PaymentMethod>('vk_pay');
   const [promo, setPromo] = useState('');
@@ -70,18 +87,28 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
     if (!subscription) return 'Загрузка…';
     if (subscription.is_paid_active) {
       const planName = subscription.plan === 'premium' ? 'Фестиваль' : 'Клубный';
-      return `Тариф ${planName} — активен до ${subscription.expires_at ? formatDate(subscription.expires_at) : '—'}`;
+      return `Тариф «${planName}» — активен до ${subscription.expires_at ? formatDate(subscription.expires_at) : '—'}`;
     }
-    if ((subscription.games_created ?? 0) < 1) return 'Пробный период: 1 бесплатная игра';
+    if (subscription.can_create_game) return 'Пробный период: доступна 1 бесплатная игра (до 10 чел.)';
+    if (subscription.user_trial_used) return 'Бесплатный пробный выпуск уже был использован на вашем аккаунте ВК';
     return 'Пробный период использован — оформите подписку, чтобы создавать новые выпуски';
   })();
+
+  const selectedPlanObj = PLANS.find((p) => p.key === checkoutPlan);
+  const checkoutPrice = selectedPlanObj
+    ? billing === 'year'
+      ? selectedPlanObj.yearPrice
+      : selectedPlanObj.monthPrice
+    : 0;
 
   const handleCheckout = async () => {
     if (!checkoutPlan || busy) return;
     setBusy(true);
     try {
       await new Promise((r) => setTimeout(r, 900));
-      onSuccess(`Заявка на тариф «${checkoutPlan === 'premium' ? 'Фестиваль' : 'Клубный'}» принята (${PAYMENT_LABELS[payment]}). Подписка активируется после подтверждения оплаты.`);
+      onSuccess(
+        `Заявка на тариф «${checkoutPlan === 'premium' ? 'Фестиваль' : 'Клубный'}» (${billing === 'year' ? 'год' : 'месяц'}, ${checkoutPrice} ₽) принята (${PAYMENT_LABELS[payment]}). Подписка активируется после подтверждения оплаты.`
+      );
       setCheckoutPlan(null);
       onRefresh();
     } catch {
@@ -96,7 +123,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
     setBusy(true);
     try {
       const res = await applyPromocode(user.vk_id, groupId, promo.trim());
-      onSuccess(`Промокод принят: тариф ${res.plan === 'premium' ? 'Фестиваль' : 'Клубный'} активирован`);
+      onSuccess(`Промокод принят: тариф «${res.plan === 'premium' ? 'Фестиваль' : 'Клубный'}» активирован до ${formatDate(res.expires_at)}`);
       setPromo('');
       setCheckoutPlan(null);
       onRefresh();
@@ -123,10 +150,34 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
 
   return (
     <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-      <h3 className="font-ui mb-1 flex items-center gap-2 text-base font-semibold text-stone-900">
-        <Crown className="h-4 w-4 text-amber-600" />
-        Тариф и подписка сообщества
-      </h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+          <Crown className="h-4 w-4 text-amber-600" />
+          Тариф и подписка сообщества
+        </h3>
+
+        <div className="font-ui inline-flex rounded-xl bg-stone-100 p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setBilling('month')}
+            className={`rounded-lg px-2.5 py-1 font-medium transition ${
+              billing === 'month' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'
+            }`}
+          >
+            Месяц
+          </button>
+          <button
+            type="button"
+            onClick={() => setBilling('year')}
+            className={`rounded-lg px-2.5 py-1 font-medium transition ${
+              billing === 'year' ? 'bg-emerald-700 text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'
+            }`}
+          >
+            Год (-20%)
+          </button>
+        </div>
+      </div>
+
       <p className="font-ui mb-4 inline-flex items-center gap-1.5 rounded-full bg-stone-50 px-3 py-1 text-xs font-medium text-stone-600">
         <CalendarClock className="h-3.5 w-3.5 text-stone-400" />
         {statusLine}
@@ -134,8 +185,11 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
 
       <div className="grid gap-3 sm:grid-cols-3">
         {PLANS.map((plan) => {
-          const current = subscription?.plan === plan.key;
+          const current = (subscription?.effective_plan ?? subscription?.plan) === plan.key;
           const active = subscription?.is_paid_active && current;
+          const displayPrice = plan.monthPrice === 0 ? '0 ₽' : billing === 'year' ? `${plan.yearPrice.toLocaleString('ru-RU')} ₽` : `${plan.monthPrice} ₽`;
+          const displayPeriod = plan.monthPrice === 0 ? '' : billing === 'year' ? '/ год' : '/ мес.';
+
           return (
             <div
               key={plan.key}
@@ -154,9 +208,14 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
               )}
               <p className="font-ui text-sm font-semibold text-stone-900">{plan.name}</p>
               <p className="mt-1">
-                <span className="text-xl font-bold text-stone-900">{plan.price}</span>
-                <span className="font-ui text-xs text-stone-500">{plan.period}</span>
+                <span className="text-xl font-bold text-stone-900">{displayPrice}</span>
+                <span className="font-ui text-xs text-stone-500"> {displayPeriod}</span>
               </p>
+              {plan.monthPrice > 0 && billing === 'year' && (
+                <p className="font-ui text-[11px] font-medium text-emerald-700">
+                  {Math.round(plan.yearPrice / 12)} ₽/мес · экономия {(plan.monthPrice * 12 - plan.yearPrice).toLocaleString('ru-RU')} ₽
+                </p>
+              )}
               <p className="font-ui mt-1 text-xs text-stone-500">{plan.description}</p>
               <ul className="mt-3 flex-1 space-y-1.5">
                 {plan.features.map((f) => (
@@ -173,7 +232,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
                   className={`btn-primary mt-3 w-full text-xs ${active ? 'opacity-50' : ''}`}
                 >
                   <CreditCard className="h-3.5 w-3.5" />
-                  {active ? 'Активен' : 'Оформить подписку'}
+                  {active ? 'Активен' : 'Оформить'}
                 </button>
               )}
             </div>
@@ -181,81 +240,11 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
         })}
       </div>
 
-      {isTestGroup && (
-        <div className="mt-4 rounded-xl bg-sky-50 px-4 py-3">
-          <p className="font-ui mb-2 flex items-center gap-1.5 text-xs font-medium text-sky-900">
-            <Gift className="h-3.5 w-3.5" />
-            Тестовый режим (группа 0)
-          </p>
-          <button onClick={handleTestActivate} disabled={busy} className="btn-secondary text-xs">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PartyPopper className="h-3.5 w-3.5" />}
-            Активировать тестовую подписку на 30 дней
-          </button>
-        </div>
-      )}
-
-      {checkoutPlan && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-4 sm:items-center" onClick={() => !busy && setCheckoutPlan(null)}>
-          <div className="card w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-semibold text-stone-900">Оформление подписки</h3>
-                <p className="font-ui text-xs text-stone-500">
-                  Тариф {checkoutPlan === 'premium' ? '«Фестиваль» — 1 290 ₽/мес' : '«Клубный» — 490 ₽/мес'} · сообщество {groupId === 0 ? 'тестовое' : `VK ${groupId}`}
-                </p>
-              </div>
-              <button onClick={() => setCheckoutPlan(null)} disabled={busy} className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100" aria-label="Закрыть">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mb-4">
-              <p className="font-ui mb-2 text-sm font-medium text-stone-700">Способ оплаты</p>
-              <div className="grid gap-2">
-                {(['vk_pay', 'card', 'sbp'] as PaymentMethod[]).map((m) => (
-                  <label
-                    key={m}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition ${
-                      payment === m ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                    }`}
-                  >
-                    <input type="radio" name="payment" checked={payment === m} onChange={() => setPayment(m)} className="h-4 w-4 accent-emerald-800" />
-                    {PAYMENT_LABELS[m]}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="mb-4">
-              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="promo-code">
-                Промокод активации (если есть)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="promo-code"
-                  value={promo}
-                  onChange={(e) => setPromo(e.target.value.toUpperCase())}
-                  placeholder="Например, TALENT30"
-                  className="input flex-1"
-                />
-                <button onClick={handlePromo} disabled={!promo.trim() || busy} className="btn-secondary shrink-0 px-3" aria-label="Применить промокод">
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button onClick={handleCheckout} disabled={busy} className="btn-primary w-full">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-              Оплатить {checkoutPlan === 'premium' ? '1 290 ₽' : '490 ₽'}
-            </button>
-            <p className="mt-3 text-center text-xs text-stone-400">
-              Демонстрационное оформление: подключение реальных платежей ВКонтакте — следующий шаг.
-            </p>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export type { SubscriptionState };
+      {/* Быстрый ввод промокода прямо под тарифами */}
+      <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/70 p-3">
+        <label className="font-ui mb-1.5 block text-xs font-medium text-stone-700" htmlFor="promo-inline">
+          Есть промокод? Активируйте тариф бесплатно
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="promo-inline"
