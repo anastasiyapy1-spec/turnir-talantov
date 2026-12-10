@@ -281,3 +281,241 @@ export function App() {
                 placeholder="Анна Ахматова"
                 className="input"
                 onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleManualLogin();
+                }}
+              />
+            </div>
+            <div>
+              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="vk-name">
+                Имя и фамилия
+              </label>
+              <input
+                id="vk-name"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Анна Ахматова"
+                className="input"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleManualLogin();
+                }}
+              />
+            </div>
+            <button onClick={handleManualLogin} disabled={authBusy} className="btn-primary w-full">
+              {authBusy ? 'Входим…' : 'Войти'}
+            </button>
+          </div>
+          <p className="font-ui mt-4 text-center text-xs leading-relaxed text-stone-400">
+            В мини-приложении ВКонтакте профиль подхватывается автоматически.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const isAdmin = state?.is_admin === true;
+  const isSuperAdmin = state?.is_super_admin === true || user.vk_id === SUPER_ADMIN_VK_ID;
+  const effectivePlan = state?.effective_plan ?? 'free_trial';
+  const collectionAndArchiveLocked = effectivePlan === 'club';
+
+  const status = state?.me_status;
+  const pendingCount = state?.users_summary?.pending ?? 0;
+  const community = state?.community;
+  const activeFormat = state?.game?.format ?? community?.format ?? 'poetry';
+  const terms = termsFor(activeFormat);
+  const myPoems = state?.poems.filter((p) => p.is_mine) ?? [];
+  const maxPerAuthor = state?.game?.max_poems_per_author ?? 3;
+  const reviewBannedByMe = myPoems.some((p) => p.reviews_disabled);
+  const showWelcomeSetup = Boolean(state && isAdmin && community && !community.initialized && !setupSkipped);
+
+  const rawChatUrl = community?.chat_url?.trim() ?? '';
+  const headerChatHref = rawChatUrl
+    ? /^https?:\/\//i.test(rawChatUrl)
+      ? rawChatUrl
+      : `https://${rawChatUrl}`
+    : groupId > 0
+      ? `https://vk.com{groupId}`
+      : '';
+
+  const renderClubLockedCard = (featureTitle: string, description: string) => (
+    <div className="card p-7 text-center">
+      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+        <Lock className="h-5 w-5" />
+      </div>
+      <h2 className="text-lg font-semibold text-stone-900">{featureTitle}</h2>
+      <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">{description}</p>
+      {isAdmin ? (
+        <button onClick={() => setTab('manage')} className="btn-primary mt-5 inline-flex">
+          <Crown className="h-4 w-4" />
+          Перейти на тариф «Фестиваль»
+        </button>
+      ) : (
+        <p className="font-ui mt-4 text-xs text-stone-400">
+          Раздел доступен в сообществах на тарифе «Фестиваль».
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-stone-50 pb-12">
+      <Toast message={toast} onClose={() => setToast(null)} />
+
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
+              <Feather className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="block truncate text-base font-semibold text-stone-900">Турнир талантов</span>
+                {headerChatHref && (
+                  <a
+                    href={headerChatHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Перейти в сообщество"
+                    title="Перейти в сообщество"
+                    className="font-ui inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    Сообщество
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+              <span className="font-ui block truncate text-xs text-stone-500">
+                {displayName(user)}
+                {isAdmin && ' · Админ'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => void refresh()}
+              disabled={loading}
+              aria-label="Обновить"
+              title="Обновить"
+              className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            {!isVkLaunch && (
+              <button
+                onClick={handleLogout}
+                aria-label="Выйти"
+                title="Сменить аккаунт"
+                className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(status === 'approved' || isSuperAdmin) && !showWelcomeSetup && (
+          <nav className="mx-auto flex max-w-2xl flex-wrap gap-1 px-4 pb-2.5">
+            <button
+              onClick={() => {
+                setTab('game');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'game' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              Текущий конкурс
+            </button>
+            <button
+              onClick={() => {
+                setTab('archive');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              Архив
+              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
+            </button>
+            <button
+              onClick={() => {
+                setTab('collection');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'collection' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              Мой сборник
+              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
+            </button>
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setTab('manage');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'manage' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Управление
+                {pendingCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-xs font-semibold ${
+                      tab === 'manage' ? 'bg-white text-emerald-900' : 'bg-amber-500 text-white'
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {isSuperAdmin && (
+              <button
+                onClick={() => {
+                  setTab('platform');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Платформа
+              </button>
+            )}
+          </nav>
+        )}
+      </header>
+
+      <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+        {!state ? (
+          <div className="card p-8 text-center">
+            <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
+          </div>
+        ) : showWelcomeSetup && community ? (
+          <WelcomeSetup
+            user={user}
+            groupId={groupId}
+            initialFormat={community.format}
+            initialAccessMode={community.access_mode}
+            initialChatUrl={community.chat_url}
+            onCompleted={() => {
+              setSetupSkipped(true);
+              setTab('manage');
+              void refresh();
+            }}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : tab === 'platform' && isSuperAdmin ? (
+          <SuperAdminPanel vkId={user.vk_id} onError={notifyError} onSuccess={notifySuccess} />
+        ) : status === 'pending' ? (
+          <div className="card p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
