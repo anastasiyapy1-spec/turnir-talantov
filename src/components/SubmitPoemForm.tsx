@@ -9,6 +9,7 @@ interface Props {
   groupId: number;
   format: ContestFormat;
   myCount: number;
+  maxPerAuthor?: number;
   allowDisableReviews: boolean;
   defaultReviewsDisabled: boolean;
   onSubmitted: () => void;
@@ -27,6 +28,7 @@ export function SubmitPoemForm({
   groupId,
   format,
   myCount,
+  maxPerAuthor = 3,
   allowDisableReviews,
   defaultReviewsDisabled,
   onSubmitted,
@@ -39,12 +41,14 @@ export function SubmitPoemForm({
   const [body, setBody] = useState(editing?.body ?? '');
   const [reviewsDisabled, setReviewsDisabled] = useState(editing?.reviewsDisabled ?? defaultReviewsDisabled);
   const [saving, setSaving] = useState(false);
-  const remaining = 3 - myCount;
+  const remaining = maxPerAuthor - myCount;
 
   if (!editing && remaining <= 0) {
     return (
       <div className="card px-5 py-4 text-center">
-        <p className="font-ui text-sm text-stone-600">{terms.limitReached}</p>
+        <p className="font-ui text-sm text-stone-600">
+          Вы уже отправили максимальное количество работ для этого выпуска ({maxPerAuthor}).
+        </p>
       </div>
     );
   }
@@ -83,7 +87,7 @@ export function SubmitPoemForm({
         </h2>
         {!editing && (
           <span className="font-ui rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-600">
-            {myCount} / 3 · осталось {remaining}
+            {myCount} / {maxPerAuthor} · осталось {remaining}
           </span>
         )}
       </div>
