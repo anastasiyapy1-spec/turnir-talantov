@@ -310,6 +310,8 @@ export interface SubscriptionState {
 export const getSubscription = (vkId: string, groupId: number) =>
   rpc<SubscriptionState>('get_subscription', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить тариф');
 
+export const getSubscriptionState = getSubscription;
+
 export const applyPromocode = (vkId: string, groupId: number, code: string) =>
   rpc<{ plan: string; expires_at: string }>(
     'apply_promocode',
