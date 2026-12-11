@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
 import type {
   AdminUserRow,
   AppState,
@@ -16,15 +18,36 @@ function toApiError(raw: unknown, fallback: string): ApiError {
   if (raw instanceof Error && raw.message) return new ApiError(raw.message);
   if (typeof raw === 'string' && raw.trim()) return new ApiError(raw);
   return new ApiError(fallback);
-}
-
 async function rpc<T>(fn: string, args: Record<string, unknown>, fallback: string): Promise<T> {
-  const { data, error } = await supabase.rpc(fn, args);
-  if (error) {
-    const message = error.message?.trim();
-    if (message) throw new ApiError(message);
-    throw toApiError(error, fallback);
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiError('Не настроено подключение к базе данных');
   }
+  const url = `${SUPABASE_URL}/rest/v1/rpc/${fn}?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    },
+    body: JSON.stringify(args),
+  });
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  if (!res.ok) {
+    const msg =
+      parsed && typeof parsed === 'object' && 'message' in parsed && typeof (parsed as { message: unknown }).message === 'string'
+        ? (parsed as { message: string }).message.trim()
+        : '';
+    throw new ApiError(msg || fallback);
+  }
+  return parsed as T;
+}
   return data as T;
 }
 
