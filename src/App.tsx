@@ -1,389 +1,418 @@
-import type {
-  AdminUserRow,
-  AppState,
-  ArchiveGame,
-  CollectionGame,
-  CommunityInfo,
-  CurrentUser,
-  SubscriptionPlan,
-  SuperAdminDashboard,
-} from './types';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Archive,
+  Award,
+  BookOpen,
+  Crown,
+  Feather,
+  Info,
+  LogIn,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
+import { ArchiveView } from './components/ArchiveView';
+import { CollectionView } from './components/CollectionView';
+import { CommunitySetup } from './components/CommunitySetup';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { GameBoard } from './components/GameBoard';
+import { LegalModal } from './components/LegalModal';
+import { PendingScreen } from './components/PendingScreen';
+import { SuperAdminPanel } from './components/SuperAdminPanel';
+import { Toast, type ToastMessage } from './components/Toast';
+import { ensureMembership, getAppState, registerOrLogin } from './lib/api';
+import { formatApiError } from './lib/errors';
+import type { AppState, CurrentUser } from './types';
+import { getVkLaunchContext } from './lib/vk';
 
-const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
-const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
+type Tab = 'game' | 'archive' | 'collection' | 'admin' | 'platform';
 
-export class ApiError extends Error {}
+const STORAGE_KEY = 'tvorcheskie_budni_user_v2';
+const GROUP_STORAGE_KEY = 'tvorcheskie_budni_group_v2';
 
-function toApiError(raw: unknown, fallback: string): ApiError {
-  if (raw instanceof Error && raw.message) return new ApiError(raw.message);
-  if (typeof raw === 'string' && raw.trim()) return new ApiError(raw);
-  return new ApiError(fallback);
-}
-
-async function rpc<T>(fn: string, args: Record<string, unknown>, fallback: string): Promise<T> {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new ApiError('Не настроено подключение к базе данных');
-  }
-  const url = `${SUPABASE_URL}/rest/v1/rpc/${fn}?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-    },
-    body: JSON.stringify(args),
-  });
-  const text = await res.text();
-  let parsed: unknown = null;
+function loadSavedUser(): CurrentUser | null {
   try {
-    parsed = text ? JSON.parse(text) : null;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CurrentUser;
+    return parsed?.vk_id ? parsed : null;
   } catch {
-    parsed = text;
-  }
-  if (!res.ok) {
-    const msg =
-      parsed && typeof parsed === 'object' && 'message' in parsed && typeof (parsed as { message: unknown }).message === 'string'
-        ? (parsed as { message: string }).message.trim()
-        : '';
-    throw new ApiError(msg || fallback);
-  }
-  return parsed as T;
-}
-
-export async function registerOrLogin(input: CurrentUser): Promise<void> {
-  try {
-    await rpc(
-      'register_or_login',
-      {
-        p_vk_id: input.vk_id,
-        p_first_name: input.first_name,
-        p_last_name: input.last_name,
-        p_photo_url: input.photo_url ?? null,
-      },
-      'Не удалось выполнить вход'
-    );
-  } catch (err) {
-    throw toApiError(err, 'Не удалось выполнить вход');
+    return null;
   }
 }
 
-export async function ensureMembership(vkId: string, groupId: number, isGroupAdmin: boolean): Promise<void> {
+function loadSavedGroupId(): number {
   try {
-    await rpc(
-      'ensure_membership',
-      {
-        p_vk_id: vkId,
-        p_vk_group_id: groupId,
-        p_is_group_admin: isGroupAdmin,
-      },
-      'Не удалось проверить доступ в сообщество'
-    );
-  } catch (err) {
-    throw toApiError(err, 'Не удалось проверить доступ в сообщество');
+    const raw = localStorage.getItem(GROUP_STORAGE_KEY);
+    if (!raw) return 0;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
   }
 }
 
-export async function getAppState(vkId: string, groupId: number): Promise<AppState> {
-  try {
-    const data = await rpc<Record<string, unknown>>(
-      'get_app_state',
-      { p_vk_id: vkId, p_vk_group_id: groupId },
-      'Не удалось загрузить данные конкурса'
-    );
-    return {
-      initialized: Boolean(data.initialized),
-      group_id: Number(data.group_id ?? groupId),
-      user: (data.user as AppState['user']) ?? null,
-      community: (data.community as CommunityInfo | null) ?? null,
-      game: (data.game as AppState['game']) ?? null,
-      poems: Array.isArray(data.poems) ? (data.poems as AppState['poems']) : [],
-      subscription: (data.subscription as AppState['subscription']) ?? null,
-      is_super_admin: Boolean(data.is_super_admin),
-      is_admin: Boolean(data.is_admin),
-      effective_plan: (data.effective_plan as SubscriptionPlan | undefined) ?? 'free_trial',
-      me_status: (data.me_status as AppState['me_status']) ?? undefined,
-      users_summary: (data.users_summary as AppState['users_summary']) ?? undefined,
-      default_reviews_disabled: Boolean(data.default_reviews_disabled),
+function AppContent() {
+  const [user, setUser] = useState<CurrentUser | null>(() => loadSavedUser());
+  const [groupId, setGroupId] = useState<number>(() => loadSavedGroupId());
+  const [isGroupAdmin, setIsGroupAdmin] = useState(false);
+  const [isVkLaunch, setIsVkLaunch] = useState(false);
+  const [booting, setBooting] = useState(true);
+
+  const [state, setState] = useState<AppState | null>(null);
+  const [loadingState, setLoadingState] = useState(false);
+  const [tab, setTab] = useState<Tab>('game');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | 'offer' | null>(null);
+
+  const [manualId, setManualId] = useState('');
+  const [manualName, setManualName] = useState('');
+  const [manualGroupId, setManualGroupId] = useState('');
+  const [manualAdmin, setManualAdmin] = useState(true);
+  const [manualLoading, setManualLoading] = useState(false);
+
+  const notifyError = useCallback((err: unknown, fallback = 'Что-то пошло не так') => {
+    setToast({ kind: 'error', text: formatApiError(err, fallback) });
+  }, []);
+
+  const notifySuccess = useCallback((text: string) => {
+    setToast({ kind: 'success', text });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const ctx = await getVkLaunchContext();
+      if (cancelled) return;
+
+      setIsVkLaunch(ctx.isVkLaunch);
+      let activeGroupId = ctx.groupId;
+      if (activeGroupId > 0) {
+        setGroupId(activeGroupId);
+        try {
+          localStorage.setItem(GROUP_STORAGE_KEY, String(activeGroupId));
+        } catch {
+          /* ignore */
+        }
+      } else {
+        activeGroupId = loadSavedGroupId();
+      }
+      setIsGroupAdmin(ctx.isGroupAdmin);
+
+      if (ctx.profile) {
+        const nextUser: CurrentUser = {
+          vk_id: ctx.profile.vk_id,
+          first_name: ctx.profile.first_name || 'Участник',
+          last_name: ctx.profile.last_name || '',
+          photo_url: ctx.profile.photo_url,
+        };
+        setUser(nextUser);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+        } catch {
+          /* ignore */
+        }
+        try {
+          await registerOrLogin(nextUser);
+          if (activeGroupId > 0) {
+            await ensureMembership(nextUser.vk_id, activeGroupId, ctx.isGroupAdmin);
+          }
+        } catch (err) {
+          if (!cancelled) notifyError(err, 'Не удалось выполнить вход');
+        }
+      }
+
+      if (!cancelled) setBooting(false);
+    })();
+    return () => {
+      cancelled = true;
     };
-  } catch (err) {
-    throw toApiError(err, 'Не удалось загрузить данные конкурса');
-  }
-}
+  }, [notifyError]);
 
-export async function setupCommunity(
-  vkId: string,
-  groupId: number,
-  chatUrl: string,
-  accessMode: 'open' | 'closed'
-): Promise<void> {
-  try {
-    await rpc(
-      'setup_community',
-      {
-        p_vk_id: vkId,
-        p_vk_group_id: groupId,
-        p_chat_url: chatUrl,
-        p_access_mode: accessMode,
-      },
-      'Не удалось сохранить настройки сообщества'
+  const refresh = useCallback(async () => {
+    if (!user) return;
+    setLoadingState(true);
+    try {
+      const next = await getAppState(user.vk_id, groupId);
+      setState(next);
+    } catch (err) {
+      notifyError(err, 'Не удалось загрузить данные конкурса');
+    } finally {
+      setLoadingState(false);
+    }
+  }, [user, groupId, notifyError]);
+
+  useEffect(() => {
+    if (!booting && user) {
+      void refresh();
+    }
+  }, [booting, user, refresh]);
+
+  const handleManualLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = manualId.trim().replace(/\D/g, '');
+    if (!cleaned) {
+      setToast({ kind: 'error', text: 'Укажите числовой VK ID' });
+      return;
+    }
+    const parts = manualName.trim().split(/\s+/).filter(Boolean);
+    const nextUser: CurrentUser = {
+      vk_id: cleaned,
+      first_name: parts[0] ?? 'Участник',
+      last_name: parts.slice(1).join(' '),
+      photo_url: null,
+    };
+    const parsedGroup = Number(manualGroupId.trim().replace(/\D/g, '')) || 0;
+
+    setManualLoading(true);
+    try {
+      await registerOrLogin(nextUser);
+      if (parsedGroup > 0) {
+        await ensureMembership(nextUser.vk_id, parsedGroup, manualAdmin);
+      }
+      setUser(nextUser);
+      setGroupId(parsedGroup);
+      setIsGroupAdmin(parsedGroup > 0 ? manualAdmin : false);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+        localStorage.setItem(GROUP_STORAGE_KEY, String(parsedGroup));
+      } catch {
+        /* ignore */
+      }
+    } catch (err) {
+      notifyError(err, 'Не удалось выполнить вход');
+    } finally {
+      setManualLoading(false);
+    }
+  };
+  const handleLogout = () => {
+    setUser(null);
+    setState(null);
+    setTab('game');
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  if (booting) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-parchment px-4">
+        <div className="text-center">
+          <Feather className="mx-auto h-8 w-8 animate-pulse text-bordeaux" />
+          <p className="font-ui mt-3 text-sm text-ink-soft">Открываем творческий клуб…</p>
+        </div>
+      </div>
     );
-  } catch (err) {
-    throw toApiError(err, 'Не удалось сохранить настройки сообщества');
   }
-}
 
-export async function updateCommunitySettings(vkId: string, groupId: number, chatUrl: string): Promise<void> {
-  try {
-    await rpc(
-      'update_community_settings',
-      { p_vk_id: vkId, p_vk_group_id: groupId, p_chat_url: chatUrl },
-      'Не удалось обновить настройки'
+  if (!user) {
+    return (
+      <div className="flex min-h-screen flex-col justify-between bg-parchment px-4 py-10">
+        <div className="mx-auto w-full max-w-md">
+          <div className="rounded-3xl border border-hairline bg-card p-6 shadow-sm sm:p-8">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-bordeaux/10 text-bordeaux">
+                <Feather className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-ui text-[11px] font-medium uppercase tracking-widest text-ink-soft">
+                  Поэтический клуб · ВКонтакте
+                </p>
+                <h1 className="font-serif text-xl font-bold text-ink">Турнир талантов</h1>
+              </div>
+            </div>
+
+            <p className="font-ui mt-4 text-xs leading-relaxed text-ink-soft">
+              Внутри ВКонтакте профиль определяется автоматически. Для прямого входа укажите ваш числовой{' '}
+              <span className="font-medium text-ink">VK ID</span>:
+            </p>
+
+            <form onSubmit={handleManualLogin} className="mt-5 space-y-3.5">
+              <div>
+                <label className="font-ui block text-xs font-medium text-ink">Ваш VK ID *</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={manualId}
+                  onChange={(e) => setManualId(e.target.value)}
+                  placeholder="Например: 18912302"
+                  className="font-ui mt-1 w-full rounded-xl border border-hairline bg-parchment/60 px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-bordeaux"
+                />
+              </div>
+
+              <div>
+                <label className="font-ui block text-xs font-medium text-ink">
+                  Имя и фамилия <span className="font-normal text-ink-soft">(необязательно)</span>
+                </label>
+                <input
+                  type="text"
+                  value={manualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                  placeholder="Анна Ахматова"
+                  className="font-ui mt-1 w-full rounded-xl border border-hairline bg-parchment/60 px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-bordeaux"
+                />
+              </div>
+
+              <div>
+                <label className="font-ui block text-xs font-medium text-ink">
+                  ID сообщества ВК <span className="font-normal text-ink-soft">(необязательно)</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={manualGroupId}
+                  onChange={(e) => setManualGroupId(e.target.value)}
+                  placeholder="Например: 230000001"
+                  className="font-ui mt-1 w-full rounded-xl border border-hairline bg-parchment/60 px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-bordeaux"
+                />
+              </div>
+
+              {manualGroupId.trim() !== '' && (
+                <label className="font-ui flex cursor-pointer items-center gap-2 text-xs text-ink-soft">
+                  <input
+                    type="checkbox"
+                    checked={manualAdmin}
+                    onChange={(e) => setManualAdmin(e.target.checked)}
+                    className="h-4 w-4 rounded border-hairline accent-bordeaux"
+                  />
+                  Войти как администратор этого сообщества
+                </label>
+              )}
+
+              <button
+                type="submit"
+                disabled={manualLoading}
+                className="font-ui mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-bordeaux px-4 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-bordeaux/90 disabled:opacity-60"
+              >
+                <LogIn className="h-4 w-4" />
+                {manualLoading ? 'Входим…' : 'Войти'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <footer className="font-ui mx-auto mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-ink-soft">
+          <button onClick={() => setLegalDoc('terms')} className="hover:text-bordeaux hover:underline">
+            Правила клуба
+          </button>
+          <span>·</span>
+          <button onClick={() => setLegalDoc('privacy')} className="hover:text-bordeaux hover:underline">
+            Конфиденциальность
+          </button>
+          <span>·</span>
+          <button onClick={() => setLegalDoc('offer')} className="hover:text-bordeaux hover:underline">
+            Оферта
+          </button>
+        </footer>
+
+        {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
+        <Toast message={toast} onClose={() => setToast(null)} />
+      </div>
     );
-  } catch (err) {
-    throw toApiError(err, 'Не удалось обновить настройки');
   }
-}
 
-export async function createGame(
-  vkId: string,
-  groupId: number,
-  number: number,
-  theme: string,
-  format: string,
-  accessMode: 'open' | 'closed',
-  allowDisableReviews: boolean,
-  maxPoemsPerAuthor = 3,
-  submissionDeadline?: string | null,
-  votingDeadline?: string | null
-): Promise<void> {
-  try {
-    await rpc(
-      'create_game',
-      {
-        p_vk_id: vkId,
-        p_vk_group_id: groupId,
-        p_number: number,
-        p_theme: theme,
-        p_format: format,
-        p_access_mode: accessMode,
-        p_allow_disable_reviews: allowDisableReviews,
-        p_max_poems_per_author: maxPoemsPerAuthor,
-        p_submission_deadline: submissionDeadline || null,
-        p_voting_deadline: votingDeadline || null,
-      },
-      'Не удалось создать выпуск'
-    );
-  } catch (err) {
-    throw toApiError(err, 'Не удалось создать выпуск');
-  }
-}
-export const submitPoem = (
-  vkId: string,
-  groupId: number,
-  gameId: string,
-  title: string,
-  body: string,
-  allowReviews = true
-) =>
-  rpc(
-    'submit_poem',
-    {
-      p_vk_id: vkId,
-      p_vk_group_id: groupId,
-      p_game_id: gameId,
-      p_title: title,
-      p_body: body,
-      p_allow_reviews: allowReviews,
-    },
-    'Не удалось отправить работу'
-  );
+  const isSuperAdmin = Boolean(state?.is_super_admin);
+  const isAdmin = Boolean(state?.is_admin || isGroupAdmin || isSuperAdmin);
+  const isApproved = state?.me_status === 'approved' || isAdmin;
+  const effectiveGroupId = state?.group_id ?? groupId;
 
-export const updatePoem = (
-  vkId: string,
-  groupId: number,
-  poemId: string,
-  title: string,
-  body: string,
-  allowReviews = true
-) =>
-  rpc(
-    'update_poem',
-    {
-      p_vk_id: vkId,
-      p_vk_group_id: groupId,
-      p_poem_id: poemId,
-      p_title: title,
-      p_body: body,
-      p_allow_reviews: allowReviews,
-    },
-    'Не удалось обновить работу'
-  );
+  return (
+    <div className="min-h-screen bg-parchment pb-16">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-card/95 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bordeaux/10 text-bordeaux">
+              <Feather className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-serif truncate text-base font-bold text-ink">
+                {state?.community?.title || 'Турнир талантов'}
+              </h1>
+              <p className="font-ui truncate text-[11px] text-ink-soft">
+                {user.first_name} {user.last_name} · ID {user.vk_id}
+              </p>
+            </div>
+          </div>
 
-export const deletePoem = (vkId: string, groupId: number, poemId: string) =>
-  rpc('delete_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId }, 'Не удалось удалить работу');
+          <div className="flex shrink-0 items-center gap-2">
+            {state?.effective_plan && state.effective_plan !== 'free_trial' && (
+              <span className="font-ui hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium text-amber-900 sm:inline-flex">
+                <Crown className="h-3 w-3" />
+                {state.effective_plan === 'premium' ? 'Премиум' : 'Клуб'}
+              </span>
+            )}
+            {!isVkLaunch && (
+              <button
+                onClick={handleLogout}
+                className="font-ui rounded-xl border border-hairline px-2.5 py-1.5 text-xs text-ink-soft transition hover:border-bordeaux/40 hover:text-ink"
+              >
+                Выйти
+              </button>
+            )}
+          </div>
+        </div>
 
-export const adminAddPoem = (
-  vkId: string,
-  groupId: number,
-  gameId: string,
-  authorRef: string,
-  title: string,
-  body: string
-) =>
-  rpc(
-    'admin_add_poem',
-    {
-      p_vk_id: vkId,
-      p_vk_group_id: groupId,
-      p_game_id: gameId,
-      p_author_ref: authorRef,
-      p_title: title,
-      p_body: body,
-    },
-    'Не удалось добавить работу за участника'
-  );
+        <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4 pb-2.5">
+          <button
+            onClick={() => setTab('game')}
+            className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+              tab === 'game' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Выпуск
+          </button>
 
-export const toggleLike = (vkId: string, groupId: number, poemId: string) =>
-  rpc<{ liked: boolean; likes_count: number }>(
-    'toggle_like',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId },
-    'Не удалось поставить голос'
-  );
+          <button
+            onClick={() => setTab('archive')}
+            className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+              tab === 'archive' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
+            }`}
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Архив
+          </button>
 
-export const adminReaderLike = (vkId: string, groupId: number, gameId: string, readerRef: string, poemNumber: number) =>
-  rpc(
-    'admin_reader_like',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_game_id: gameId, p_reader_ref: readerRef, p_poem_number: poemNumber },
-    'Не удалось учесть голос читателя'
-  );
+          <button
+            onClick={() => setTab('collection')}
+            className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+              tab === 'collection' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Мой сборник
+          </button>
 
-export const addReview = (vkId: string, groupId: number, poemId: string, body: string) =>
-  rpc('add_review', { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId, p_body: body }, 'Не удалось отправить рецензию');
+          {isAdmin && (
+            <button
+              onClick={() => setTab('admin')}
+              className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'admin' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              Управление
+            </button>
+          )}
 
-export const adminReaderReview = (
-  vkId: string,
-  groupId: number,
-  gameId: string,
-  readerRef: string,
-  poemNumber: number,
-  body: string
-) =>
-  rpc(
-    'admin_reader_review',
-    {
-      p_vk_id: vkId,
-      p_vk_group_id: groupId,
-      p_game_id: gameId,
-      p_reader_ref: readerRef,
-      p_poem_number: poemNumber,
-      p_body: body,
-    },
-    'Не удалось добавить рецензию читателя'
-  );
+          {isSuperAdmin && (
+            <button
+              onClick={() => setTab('platform')}
+              className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'platform'
+                  ? 'bg-amber-700 text-white'
+                  : 'bg-amber-50 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Платформа
+            </button>
+          )}
+        </nav>
+      </header>
 
-export const deleteReview = (vkId: string, groupId: number, reviewId: string) =>
-  rpc('delete_review', { p_vk_id: vkId, p_vk_group_id: groupId, p_review_id: reviewId }, 'Не удалось удалить рецензию');
-
-export async function getAdminUsers(vkId: string, groupId: number): Promise<AdminUserRow[]> {
-  const data = await rpc<Record<string, unknown>>(
-    'get_admin_users',
-    { p_vk_id: vkId, p_vk_group_id: groupId },
-    'Не удалось загрузить участников'
-  );
-  return Array.isArray(data.users) ? (data.users as AdminUserRow[]) : [];
-}
-
-export const approveUser = (vkId: string, groupId: number, targetVkId: string) =>
-  rpc('approve_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Не удалось одобрить участника');
-
-export const approveByVkId = (vkId: string, groupId: number, targetRef: string) =>
-  rpc('approve_by_vk_id', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_ref: targetRef }, 'Не удалось добавить участника');
-
-export const rejectUser = (vkId: string, groupId: number, targetVkId: string) =>
-  rpc('reject_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Не удалось отклонить заявку');
-
-export const blockUser = (vkId: string, groupId: number, targetVkId: string) =>
-  rpc('block_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Не удалось заблокировать участника');
-
-export const setRole = (vkId: string, groupId: number, targetVkId: string, role: 'user' | 'admin') =>
-  rpc('set_role', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId, p_role: role }, 'Не удалось изменить роль');
-
-export async function getArchiveGames(vkId: string, groupId: number): Promise<ArchiveGame[]> {
-  const data = await rpc<Record<string, unknown>>(
-    'get_archive_games',
-    { p_vk_id: vkId, p_vk_group_id: groupId },
-    'Не удалось загрузить архив'
-  );
-  return Array.isArray(data.games) ? (data.games as ArchiveGame[]) : [];
-}
-
-export interface SubscriptionState {
-  plan: SubscriptionPlan;
-  effective_plan: SubscriptionPlan;
-  status: string;
-  is_paid_active: boolean;
-  expires_at: string | null;
-  trial_used: boolean;
-  can_create_game: boolean;
-}
-
-export const getSubscription = (vkId: string, groupId: number) =>
-  rpc<SubscriptionState>('get_subscription', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить тариф');
-
-export const applyPromocode = (vkId: string, groupId: number, code: string) =>
-  rpc<{ plan: string; expires_at: string }>(
-    'apply_promocode',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_code: code },
-    'Не удалось применить промокод'
-  );
-
-export const activateTestSubscription = (vkId: string, groupId: number) =>
-  rpc<{ plan: string; expires_at: string }>(
-    'activate_test_subscription',
-    { p_vk_id: vkId, p_vk_group_id: groupId },
-    'Не удалось активировать тестовую подписку'
-  );
-
-export async function getAuthorCollection(vkId: string, groupId: number, authorVkId: string): Promise<CollectionGame[]> {
-  try {
-    const data = await rpc<Record<string, unknown>>(
-      'get_author_collection',
-      { p_vk_id: vkId, p_vk_group_id: groupId, p_author_vk_id: authorVkId },
-      'Не удалось загрузить сборник'
-    );
-    return Array.isArray(data.games) ? (data.games as CollectionGame[]) : [];
-  } catch (err) {
-    throw toApiError(err, 'Не удалось загрузить сборник');
-  }
-}
-
-export const getSuperAdminDashboard = (vkId: string) =>
-  rpc<SuperAdminDashboard>('super_admin_dashboard', { p_vk_id: vkId }, 'Не удалось загрузить панель платформы');
-
-export const superAdminCreatePromocode = (
-  vkId: string,
-  code: string,
-  plan: 'club' | 'premium',
-  durationDays: number,
-  maxUses: number
-) =>
-  rpc(
-    'super_admin_create_promocode',
-    { p_vk_id: vkId, p_code: code, p_plan: plan, p_duration_days: durationDays, p_max_uses: maxUses },
-    'Не удалось создать промокод'
-  );
-
-export const superAdminTogglePromocode = (vkId: string, code: string, isActive: boolean) =>
-  rpc('super_admin_toggle_promocode', { p_vk_id: vkId, p_code: code, p_is_active: isActive }, 'Не удалось обновить промокод');
-
-export const superAdminGrantPlan = (vkId: string, targetGroupId: number, plan: 'club' | 'premium', days: number) =>
-  rpc(
-    'super_admin_grant_plan',
-    { p_vk_id: vkId, p_target_group_id: targetGroupId, p_plan: plan, p_days: days },
-    'Не удалось выдать подписку'
-  );
-
-export const superAdminResetTrial = (vkId: string, targetVkId: string) =>
-  rpc('super_admin_reset_trial', { p_vk_id: vkId, p_target_vk_id: targetVkId }, 'Не удалось сбросить триал');
-export default App;
+      <main className="mx-auto max-w-3xl px-4 pt-5">
+        {loadingState && !state ? (
