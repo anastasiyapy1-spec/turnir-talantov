@@ -386,3 +386,4 @@ export const superAdminGrantPlan = (vkId: string, targetGroupId: number, plan: '
 
 export const superAdminResetTrial = (vkId: string, targetVkId: string) =>
   rpc('super_admin_reset_trial', { p_vk_id: vkId, p_target_vk_id: targetVkId }, 'Не удалось сбросить триал');
+export default App;
