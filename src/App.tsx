@@ -1,129 +1,124 @@
-import { useCallback, useEffect, useState } from 'react';
 import {
   Archive,
-  Award,
-  BookOpen,
+  BookMarked,
+  Clock,
   Crown,
+  ExternalLink,
   Feather,
-  Info,
-  LogIn,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Settings,
   ShieldCheck,
   Sparkles,
-  Users,
+  Trophy,
+  UserX,
 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
-import { ArchiveView } from './components/ArchiveView';
-import { CollectionView } from './components/CollectionView';
-import { CommunitySetup } from './components/CommunitySetup';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { GameBoard } from './components/GameBoard';
-import { LegalModal } from './components/LegalModal';
-import { PendingScreen } from './components/PendingScreen';
+import { AuthorCollection } from './components/AuthorCollection';
+import { Countdown } from './components/Countdown';
+import { EmptyState } from './components/EmptyState';
+import { GamesArchive } from './components/GamesArchive';
+import { PoemCard } from './components/PoemCard';
+import { SubmitPoemForm } from './components/SubmitPoemForm';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { Toast, type ToastMessage } from './components/Toast';
+import { WelcomeSetup } from './components/WelcomeSetup';
+import { WinnersBlock } from './components/WinnersBlock';
 import { ensureMembership, getAppState, registerOrLogin } from './lib/api';
-import { formatApiError } from './lib/errors';
-import type { AppState, CurrentUser } from './types';
+import { computeWinners, formatMsk, PHASE_LABELS, phaseOfGame } from './lib/phase';
+import { termsFor } from './lib/terms';
+import { displayName, plural } from './lib/types';
+import type { AppState, CurrentUser, PersonInfo, Poem } from './lib/types';
 import { getVkLaunchContext } from './lib/vk';
 
-type Tab = 'game' | 'archive' | 'collection' | 'admin' | 'platform';
+const USER_STORAGE_KEY = 'poetry_contest_user_v1';
+const LAST_GAME_KEY = 'poetry_contest_last_game_id';
+const SUPER_ADMIN_VK_ID = '18912302';
 
-const STORAGE_KEY = 'tvorcheskie_budni_user_v2';
-const GROUP_STORAGE_KEY = 'tvorcheskie_budni_group_v2';
+type Tab = 'game' | 'archive' | 'collection' | 'manage' | 'platform';
 
 function loadSavedUser(): CurrentUser | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CurrentUser;
-    return parsed?.vk_id ? parsed : null;
+    if (!parsed || typeof parsed.vk_id !== 'string' || !parsed.vk_id) return null;
+    return {
+      vk_id: parsed.vk_id,
+      first_name: parsed.first_name ?? '',
+      last_name: parsed.last_name ?? '',
+      photo_url: parsed.photo_url ?? null,
+    };
   } catch {
     return null;
   }
 }
 
-function loadSavedGroupId(): number {
+function saveUser(user: CurrentUser | null) {
   try {
-    const raw = localStorage.getItem(GROUP_STORAGE_KEY);
-    if (!raw) return 0;
-    const num = Number(raw);
-    return Number.isFinite(num) && num > 0 ? num : 0;
+    if (user) localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    else localStorage.removeItem(USER_STORAGE_KEY);
   } catch {
-    return 0;
+    /* ignore */
   }
 }
 
-function AppContent() {
+export function App() {
   const [user, setUser] = useState<CurrentUser | null>(() => loadSavedUser());
-  const [groupId, setGroupId] = useState<number>(() => loadSavedGroupId());
-  const [isGroupAdmin, setIsGroupAdmin] = useState(false);
-  const [isVkLaunch, setIsVkLaunch] = useState(false);
-  const [booting, setBooting] = useState(true);
+  const [groupId, setGroupId] = useState<number>(0);
+  const [isGroupAdmin, setIsGroupAdmin] = useState<boolean>(false);
+  const [isVkLaunch, setIsVkLaunch] = useState<boolean>(true);
+  const [vkChecking, setVkChecking] = useState(true);
+  const [vkInput, setVkInput] = useState('');
+  const [nameInput, setNameInput] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
 
   const [state, setState] = useState<AppState | null>(null);
-  const [loadingState, setLoadingState] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<Tab>('game');
+  const [editingPoem, setEditingPoem] = useState<Poem | null>(null);
+  const [submitOpen, setSubmitOpen] = useState(false);
+  const [viewedAuthor, setViewedAuthor] = useState<PersonInfo | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | 'offer' | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [setupSkipped, setSetupSkipped] = useState(false);
 
-  const [manualId, setManualId] = useState('');
-  const [manualName, setManualName] = useState('');
-  const [manualGroupId, setManualGroupId] = useState('');
-  const [manualAdmin, setManualAdmin] = useState(true);
-  const [manualLoading, setManualLoading] = useState(false);
+  const notifyError = useCallback((text: string) => setToast({ kind: 'error', text }), []);
+  const notifySuccess = useCallback((text: string) => setToast({ kind: 'success', text }), []);
 
-  const notifyError = useCallback((err: unknown, fallback = 'Что-то пошло не так') => {
-    setToast({ kind: 'error', text: formatApiError(err, fallback) });
-  }, []);
-
-  const notifySuccess = useCallback((text: string) => {
-    setToast({ kind: 'success', text });
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const ctx = await getVkLaunchContext();
-      if (cancelled) return;
-
-      setIsVkLaunch(ctx.isVkLaunch);
-      let activeGroupId = ctx.groupId;
-      if (activeGroupId > 0) {
-        setGroupId(activeGroupId);
-        try {
-          localStorage.setItem(GROUP_STORAGE_KEY, String(activeGroupId));
-        } catch {
-          /* ignore */
+      try {
+        const ctx = await getVkLaunchContext();
+        if (cancelled) return;
+        setGroupId(ctx.groupId);
+        setIsGroupAdmin(ctx.isGroupAdmin);
+        setIsVkLaunch(ctx.isVkLaunch);
+        if (ctx.profile) {
+          await registerOrLogin(ctx.profile);
+          await ensureMembership(ctx.profile.vk_id, ctx.groupId, ctx.isGroupAdmin);
+          if (cancelled) return;
+          setUser(ctx.profile);
+          saveUser(ctx.profile);
+        } else if (loadSavedUser()) {
+          const saved = loadSavedUser()!;
+          await registerOrLogin(saved);
+          await ensureMembership(saved.vk_id, ctx.groupId, ctx.isGroupAdmin);
         }
-      } else {
-        activeGroupId = loadSavedGroupId();
+      } catch (err) {
+        if (!cancelled) notifyError(err instanceof Error ? err.message : 'Ошибка входа');
+      } finally {
+        if (!cancelled) setVkChecking(false);
       }
-      setIsGroupAdmin(ctx.isGroupAdmin);
-
-      if (ctx.profile) {
-        const nextUser: CurrentUser = {
-          vk_id: ctx.profile.vk_id,
-          first_name: ctx.profile.first_name || 'Участник',
-          last_name: ctx.profile.last_name || '',
-          photo_url: ctx.profile.photo_url,
-        };
-        setUser(nextUser);
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
-        } catch {
-          /* ignore */
-        }
-        try {
-          await registerOrLogin(nextUser);
-          if (activeGroupId > 0) {
-            await ensureMembership(nextUser.vk_id, activeGroupId, ctx.isGroupAdmin);
-          }
-        } catch (err) {
-          if (!cancelled) notifyError(err, 'Не удалось выполнить вход');
-        }
-      }
-
-      if (!cancelled) setBooting(false);
     })();
     return () => {
       cancelled = true;
@@ -132,77 +127,117 @@ function AppContent() {
 
   const refresh = useCallback(async () => {
     if (!user) return;
-    setLoadingState(true);
+    setLoading(true);
     try {
       const next = await getAppState(user.vk_id, groupId);
       setState(next);
     } catch (err) {
-      notifyError(err, 'Не удалось загрузить данные конкурса');
+      notifyError(err instanceof Error ? err.message : 'Не удалось загрузить данные');
     } finally {
-      setLoadingState(false);
+      setLoading(false);
     }
   }, [user, groupId, notifyError]);
 
   useEffect(() => {
-    if (!booting && user) {
+    if (user && !vkChecking) {
       void refresh();
     }
-  }, [booting, user, refresh]);
+  }, [user, vkChecking, refresh]);
 
-  const handleManualLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = manualId.trim().replace(/\D/g, '');
-    if (!cleaned) {
-      setToast({ kind: 'error', text: 'Укажите числовой VK ID' });
+  const prevPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || vkChecking || !state || state.me_status !== 'approved') return;
+    if (editingPoem || submitOpen || tab === 'manage' || tab === 'collection' || tab === 'platform') return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 20000);
+    return () => window.clearInterval(id);
+  }, [user, vkChecking, state, refresh, editingPoem, submitOpen, tab]);
+
+  const livePhase = useMemo(() => {
+    if (!state || !state.game) return 'no_game' as const;
+    return phaseOfGame(state.game, nowMs);
+  }, [state, nowMs]);
+
+  useEffect(() => {
+    if (prevPhaseRef.current && prevPhaseRef.current !== livePhase) {
+      void refresh();
+    }
+    prevPhaseRef.current = livePhase;
+  }, [livePhase, refresh]);
+
+  const winners = useMemo(() => {
+    if (!state || livePhase !== 'results') return [];
+    return computeWinners(state.poems);
+  }, [state, livePhase]);
+
+  const winnerPlaceByPoemId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const w of winners) {
+      for (const p of w.poems) map.set(p.id, w.place);
+    }
+    return map;
+  }, [winners]);
+
+  const orderedPoems = useMemo(() => {
+    if (!state) return [];
+    if (livePhase !== 'results') return state.poems;
+    return [...state.poems].sort((a, b) => b.likes_count - a.likes_count || a.number - b.number);
+  }, [state, livePhase]);
+
+  useEffect(() => {
+    if (!state || !state.game) return;
+    const lastSeen = localStorage.getItem(LAST_GAME_KEY);
+    if (lastSeen && lastSeen !== state.game.id) {
+      setEditingPoem(null);
+      setSubmitOpen(false);
+      setViewedAuthor(null);
+    }
+    localStorage.setItem(LAST_GAME_KEY, state.game.id);
+  }, [state]);
+
+  const handleManualLogin = async () => {
+    if (authBusy) return;
+    const cleaned = vkInput
+      .trim()
+      .replace(/^https?:\/\/(m\.)?vk\.com\/id/i, '')
+      .replace(/^id/i, '');
+    if (!/^\d+$/.test(cleaned)) {
+      notifyError('Введите числовой VK ID (например, 123456789)');
       return;
     }
-    const parts = manualName.trim().split(/\s+/).filter(Boolean);
-    const nextUser: CurrentUser = {
-      vk_id: cleaned,
-      first_name: parts[0] ?? 'Участник',
-      last_name: parts.slice(1).join(' '),
-      photo_url: null,
-    };
-    const parsedGroup = Number(manualGroupId.trim().replace(/\D/g, '')) || 0;
-
-    setManualLoading(true);
+    const parts = nameInput.trim().split(/\s+/).filter(Boolean);
+    const first_name = parts[0] ?? 'Участник';
+    const last_name = parts.slice(1).join(' ');
+    setAuthBusy(true);
     try {
-      await registerOrLogin(nextUser);
-      if (parsedGroup > 0) {
-        await ensureMembership(nextUser.vk_id, parsedGroup, manualAdmin);
-      }
-      setUser(nextUser);
-      setGroupId(parsedGroup);
-      setIsGroupAdmin(parsedGroup > 0 ? manualAdmin : false);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
-        localStorage.setItem(GROUP_STORAGE_KEY, String(parsedGroup));
-      } catch {
-        /* ignore */
-      }
+      const profile: CurrentUser = { vk_id: cleaned, first_name, last_name, photo_url: null };
+      await registerOrLogin(profile);
+      await ensureMembership(profile.vk_id, groupId, isGroupAdmin);
+      setUser(profile);
+      saveUser(profile);
     } catch (err) {
-      notifyError(err, 'Не удалось выполнить вход');
+      notifyError(err instanceof Error ? err.message : 'Ошибка входа');
     } finally {
-      setManualLoading(false);
+      setAuthBusy(false);
     }
   };
   const handleLogout = () => {
     setUser(null);
     setState(null);
     setTab('game');
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
+    setEditingPoem(null);
+    setSubmitOpen(false);
+    setViewedAuthor(null);
+    saveUser(null);
   };
 
-  if (booting) {
+  if (vkChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-parchment px-4">
+      <div className="flex min-h-screen items-center justify-center bg-stone-50">
         <div className="text-center">
-          <Feather className="mx-auto h-8 w-8 animate-pulse text-bordeaux" />
-          <p className="font-ui mt-3 text-sm text-ink-soft">Открываем творческий клуб…</p>
+          <Feather className="mx-auto h-8 w-8 animate-pulse text-emerald-800" />
+          <p className="font-ui mt-3 text-sm text-stone-500">Загрузка…</p>
         </div>
       </div>
     );
@@ -210,306 +245,497 @@ function AppContent() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen flex-col justify-between bg-parchment px-4 py-10">
-        <div className="mx-auto w-full max-w-md">
-          <div className="rounded-3xl border border-hairline bg-card p-6 shadow-sm sm:p-8">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-bordeaux/10 text-bordeaux">
-                <Feather className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="font-ui text-[11px] font-medium uppercase tracking-widest text-ink-soft">
-                  Поэтический клуб · ВКонтакте
-                </p>
-                <h1 className="font-serif text-xl font-bold text-ink">Турнир талантов</h1>
-              </div>
-            </div>
-
-            <p className="font-ui mt-4 text-xs leading-relaxed text-ink-soft">
-              Внутри ВКонтакте профиль определяется автоматически. Для прямого входа укажите ваш числовой{' '}
-              <span className="font-medium text-ink">VK ID</span>:
-            </p>
-
-            <form onSubmit={handleManualLogin} className="mt-5 space-y-3.5">
-              <div>
-                <label className="font-ui block text-xs font-medium text-ink">Ваш VK ID *</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={manualId}
-                  onChange={(e) => setManualId(e.target.value)}
-                  placeholder="Например: 18912302"
-                  className="font-ui mt-1 w-full rounded-xl border border-hairline bg-parchment/60 px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-bordeaux"
-                />
-              </div>
-
-              <div>
-                <label className="font-ui block text-xs font-medium text-ink">
-                  Имя и фамилия <span className="font-normal text-ink-soft">(необязательно)</span>
-                </label>
-                <input
-                  type="text"
-                  value={manualName}
-                  onChange={(e) => setManualName(e.target.value)}
-                  placeholder="Анна Ахматова"
-                  className="font-ui mt-1 w-full rounded-xl border border-hairline bg-parchment/60 px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-bordeaux"
-                />
-              </div>
-
-              <div>
-                <label className="font-ui block text-xs font-medium text-ink">
-                  ID сообщества ВК <span className="font-normal text-ink-soft">(необязательно)</span>
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={manualGroupId}
-                  onChange={(e) => setManualGroupId(e.target.value)}
-                  placeholder="Например: 230000001"
-                  className="font-ui mt-1 w-full rounded-xl border border-hairline bg-parchment/60 px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-bordeaux"
-                />
-              </div>
-
-              {manualGroupId.trim() !== '' && (
-                <label className="font-ui flex cursor-pointer items-center gap-2 text-xs text-ink-soft">
-                  <input
-                    type="checkbox"
-                    checked={manualAdmin}
-                    onChange={(e) => setManualAdmin(e.target.checked)}
-                    className="h-4 w-4 rounded border-hairline accent-bordeaux"
-                  />
-                  Войти как администратор этого сообщества
-                </label>
-              )}
-
-              <button
-                type="submit"
-                disabled={manualLoading}
-                className="font-ui mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-bordeaux px-4 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-bordeaux/90 disabled:opacity-60"
-              >
-                <LogIn className="h-4 w-4" />
-                {manualLoading ? 'Входим…' : 'Войти'}
-              </button>
-            </form>
-          </div>
-        </div>
-
-        <footer className="font-ui mx-auto mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-ink-soft">
-          <button onClick={() => setLegalDoc('terms')} className="hover:text-bordeaux hover:underline">
-            Правила клуба
-          </button>
-          <span>·</span>
-          <button onClick={() => setLegalDoc('privacy')} className="hover:text-bordeaux hover:underline">
-            Конфиденциальность
-          </button>
-          <span>·</span>
-          <button onClick={() => setLegalDoc('offer')} className="hover:text-bordeaux hover:underline">
-            Оферта
-          </button>
-        </footer>
-
-        {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
+      <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
         <Toast message={toast} onClose={() => setToast(null)} />
+        <div className="card w-full max-w-md p-7">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white">
+            <Feather className="h-6 w-6" />
+          </div>
+          <h1 className="text-center text-2xl font-semibold text-stone-900">Турнир талантов</h1>
+          <p className="font-ui mt-1 text-center text-sm text-stone-500">Творческие конкурсы в сообществах ВКонтакте</p>
+          <div className="mt-6 space-y-3">
+            <div>
+              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="vk-id">
+                Ваш VK ID
+              </label>
+              <input
+                id="vk-id"
+                value={vkInput}
+                onChange={(e) => setVkInput(e.target.value)}
+                placeholder="Например: 123456789 или https://vk.com"
+                className="input"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleManualLogin();
+                }}
+              />
+            </div>
+            <div>
+              <label className="font-ui mb-1.5 block text-sm font-medium text-stone-700" htmlFor="vk-name">
+                Имя и фамилия
+              </label>
+              <input
+                id="vk-name"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Анна Ахматова"
+                className="input"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleManualLogin();
+                }}
+              />
+            </div>
+            <button onClick={handleManualLogin} disabled={authBusy} className="btn-primary w-full">
+              {authBusy ? 'Входим…' : 'Войти'}
+            </button>
+          </div>
+          <p className="font-ui mt-4 text-center text-xs leading-relaxed text-stone-400">
+            В мини-приложении ВКонтакте профиль подхватывается автоматически.
+          </p>
+        </div>
       </div>
     );
   }
 
-  const isSuperAdmin = Boolean(state?.is_super_admin);
-  const isAdmin = Boolean(state?.is_admin || isGroupAdmin || isSuperAdmin);
-  const isApproved = state?.me_status === 'approved' || isAdmin;
-  const effectiveGroupId = state?.group_id ?? groupId;
+  const isAdmin = state?.is_admin === true;
+  const isSuperAdmin = state?.is_super_admin === true || user.vk_id === SUPER_ADMIN_VK_ID;
+  const effectivePlan = state?.effective_plan ?? 'free_trial';
+  const collectionAndArchiveLocked = effectivePlan === 'club';
 
+  const status = state?.me_status;
+  const pendingCount = state?.users_summary?.pending ?? 0;
+  const community = state?.community;
+  const activeFormat = state?.game?.format ?? community?.format ?? 'poetry';
+  const terms = termsFor(activeFormat);
+  const myPoems = state?.poems.filter((p) => p.is_mine) ?? [];
+  const maxPerAuthor = state?.game?.max_poems_per_author ?? 3;
+  const reviewBannedByMe = myPoems.some((p) => p.reviews_disabled);
+  const showWelcomeSetup = Boolean(state && isAdmin && community && !community.initialized && !setupSkipped);
+
+  const rawChatUrl = community?.chat_url?.trim() ?? '';
+  const headerChatHref = rawChatUrl
+    ? /^https?:\/\//i.test(rawChatUrl)
+      ? rawChatUrl
+      : `https://${rawChatUrl}`
+    : groupId > 0
+      ? `https://vk.com{groupId}`
+      : '';
+
+  const renderClubLockedCard = (featureTitle: string, description: string) => (
+    <div className="card p-7 text-center">
+      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+        <Lock className="h-5 w-5" />
+      </div>
+      <h2 className="text-lg font-semibold text-stone-900">{featureTitle}</h2>
+      <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">{description}</p>
+      {isAdmin ? (
+        <button onClick={() => setTab('manage')} className="btn-primary mt-5 inline-flex">
+          <Crown className="h-4 w-4" />
+          Перейти на тариф «Фестиваль»
+        </button>
+      ) : (
+        <p className="font-ui mt-4 text-xs text-stone-400">
+          Раздел доступен в сообществах на тарифе «Фестиваль».
+        </p>
+      )}
+    </div>
+  );
   return (
-    <div className="min-h-screen bg-parchment pb-16">
-      <header className="sticky top-0 z-30 border-b border-hairline bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
+    <div className="min-h-screen bg-stone-50 pb-12">
+      <Toast message={toast} onClose={() => setToast(null)} />
+
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bordeaux/10 text-bordeaux">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
               <Feather className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-serif truncate text-base font-bold text-ink">
-                {state?.community?.title || 'Турнир талантов'}
-              </h1>
-              <p className="font-ui truncate text-[11px] text-ink-soft">
-                {user.first_name} {user.last_name} · ID {user.vk_id}
-              </p>
+              <div className="flex items-center gap-2">
+                <span className="block truncate text-base font-semibold text-stone-900">Турнир талантов</span>
+                {headerChatHref && (
+                  <a
+                    href={headerChatHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Перейти в сообщество"
+                    title="Перейти в сообщество"
+                    className="font-ui inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    Сообщество
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+              <span className="font-ui block truncate text-xs text-stone-500">
+                {displayName(user)}
+                {isAdmin && ' · Админ'}
+              </span>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {state?.effective_plan && state.effective_plan !== 'free_trial' && (
-              <span className="font-ui hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium text-amber-900 sm:inline-flex">
-                <Crown className="h-3 w-3" />
-                {state.effective_plan === 'premium' ? 'Премиум' : 'Клуб'}
-              </span>
-            )}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => void refresh()}
+              disabled={loading}
+              aria-label="Обновить"
+              title="Обновить"
+              className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
             {!isVkLaunch && (
               <button
                 onClick={handleLogout}
-                className="font-ui rounded-xl border border-hairline px-2.5 py-1.5 text-xs text-ink-soft transition hover:border-bordeaux/40 hover:text-ink"
+                aria-label="Выйти"
+                title="Сменить аккаунт"
+                className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
               >
-                Выйти
+                <LogOut className="h-4 w-4" />
               </button>
             )}
           </div>
         </div>
 
-        <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4 pb-2.5">
-          <button
-            onClick={() => setTab('game')}
-            className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-              tab === 'game' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Выпуск
-          </button>
-
-          <button
-            onClick={() => setTab('archive')}
-            className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-              tab === 'archive' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
-            }`}
-          >
-            <Archive className="h-3.5 w-3.5" />
-            Архив
-          </button>
-
-          <button
-            onClick={() => setTab('collection')}
-            className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-              tab === 'collection' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Мой сборник
-          </button>
-
-          {isAdmin && (
+        {(status === 'approved' || isSuperAdmin) && !showWelcomeSetup && (
+          <nav className="mx-auto flex max-w-2xl flex-wrap gap-1 px-4 pb-2.5">
             <button
-              onClick={() => setTab('admin')}
-              className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                tab === 'admin' ? 'bg-bordeaux text-white' : 'text-ink-soft hover:bg-parchment hover:text-ink'
+              onClick={() => {
+                setTab('game');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'game' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
-              <Users className="h-3.5 w-3.5" />
-              Управление
+              <Trophy className="h-3.5 w-3.5" />
+              Текущий конкурс
             </button>
-          )}
-
-          {isSuperAdmin && (
             <button
-              onClick={() => setTab('platform')}
-              className={`font-ui flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                tab === 'platform'
-                  ? 'bg-amber-700 text-white'
-                  : 'bg-amber-50 text-amber-900 hover:bg-amber-100'
+              onClick={() => {
+                setTab('archive');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Платформа
+              <Archive className="h-3.5 w-3.5" />
+              Архив
+              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
             </button>
-          )}
-        </nav>
+            <button
+              onClick={() => {
+                setTab('collection');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'collection' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              Мой сборник
+              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
+            </button>
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setTab('manage');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'manage' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Управление
+                {pendingCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-xs font-semibold ${
+                      tab === 'manage' ? 'bg-white text-emerald-900' : 'bg-amber-500 text-white'
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {isSuperAdmin && (
+              <button
+                onClick={() => {
+                  setTab('platform');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Платформа
+              </button>
+            )}
+          </nav>
+        )}
       </header>
 
-           <main className="mx-auto max-w-3xl px-4 pt-5">
-        {loadingState && !state ? (
-          <div className="rounded-3xl border border-hairline bg-card p-8 text-center">
-            <Feather className="mx-auto h-6 w-6 animate-pulse text-bordeaux" />
-            <p className="font-ui mt-2 text-xs text-ink-soft">Загружаем материалы конкурса…</p>
+      <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+        {!state ? (
+          <div className="card p-8 text-center">
+            <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
           </div>
+        ) : showWelcomeSetup && community ? (
+          <WelcomeSetup
+            user={user}
+            groupId={groupId}
+            initialFormat={community.format}
+            initialAccessMode={community.access_mode}
+            initialChatUrl={community.chat_url}
+            onCompleted={() => {
+              setSetupSkipped(true);
+              setTab('manage');
+              void refresh();
+            }}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
         ) : tab === 'platform' && isSuperAdmin ? (
           <SuperAdminPanel vkId={user.vk_id} onError={notifyError} onSuccess={notifySuccess} />
-        ) : effectiveGroupId === 0 && !isSuperAdmin ? (
-          <div className="rounded-3xl border border-hairline bg-card p-6 text-center sm:p-8">
-            <Award className="mx-auto h-8 w-8 text-bordeaux" />
-            <h2 className="font-serif mt-3 text-lg font-bold text-ink">Откройте приложение из сообщества</h2>
-            <p className="font-ui mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-soft">
-              Чтобы участвовать в конкурсе или настроить его для своей группы, запустите «Турнир талантов» через кнопку в
-              меню вашего поэтического сообщества ВКонтакте.
+        ) : status === 'pending' ? (
+          <div className="card p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+              <Clock className="h-6 w-6" />
+            </div>
+            <h2 className="text-xl font-semibold text-stone-900">Заявка на рассмотрении</h2>
+            <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              Доступ в этот закрытый клуб открывает администратор сообщества. Если администратор уже одобрил вас — нажмите «Обновить» наверху.
+            </p>
+            <p className="font-ui mt-4 text-xs text-stone-400">Ваш VK ID: {user.vk_id}</p>
+          </div>
+        ) : status === 'rejected' ? (
+          <div className="card p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+              <UserX className="h-6 w-6" />
+            </div>
+            <h2 className="text-xl font-semibold text-stone-900">Доступ закрыт</h2>
+            <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              Ваша заявка отклонена или доступ ограничен администратором. Обратитесь к организатору конкурса.
             </p>
           </div>
-        ) : state && !state.initialized && effectiveGroupId > 0 ? (
-          <CommunitySetup
-            vkId={user.vk_id}
-            groupId={effectiveGroupId}
-            isAdmin={isAdmin}
-            onDone={refresh}
+        ) : tab === 'manage' && isAdmin ? (
+          <AdminPanel
+            user={user}
+            groupId={groupId}
+            currentGame={state.game}
+            phase={livePhase}
+            poems={state.poems}
+            onRefresh={() => void refresh()}
             onError={notifyError}
             onSuccess={notifySuccess}
-          />
-        ) : state && !isApproved ? (
-          <PendingScreen
-            status={state.me_status ?? 'pending'}
-            communityTitle={state.community?.title ?? 'Сообщество'}
-            chatUrl={state.community?.chat_url ?? null}
-            onRefresh={refresh}
           />
         ) : tab === 'archive' ? (
-          <ArchiveView
-            vkId={user.vk_id}
-            groupId={effectiveGroupId}
-            onError={notifyError}
-            onSuccess={notifySuccess}
-          />
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Архив прошедших выпусков',
+              'На тарифе «Клубный» архив прошлых сезонов недоступен. Перейдите на тариф «Фестиваль», чтобы открыть полную историю выпусков, победителей и рецензий.'
+            )
+          ) : (
+            <GamesArchive user={user} groupId={groupId} onError={notifyError} onSuccess={notifySuccess} />
+          )
         ) : tab === 'collection' ? (
-          <CollectionView
-            vkId={user.vk_id}
-            groupId={effectiveGroupId}
-            authorVkId={user.vk_id}
-            authorName={`${user.first_name} ${user.last_name}`.trim() || 'Автор'}
-            onError={notifyError}
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Мой сборник произведений',
+              'Персональный сборник всех произведений автора с экспортом в файл доступен на тарифе «Фестиваль».'
+            )
+          ) : (
+            <AuthorCollection
+              user={user}
+              groupId={groupId}
+              targetAuthor={null}
+              format={activeFormat}
+              onError={notifyError}
+              onSuccess={notifySuccess}
+            />
+          )
+        ) : viewedAuthor ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Сборник автора',
+              'Просмотр сборников авторов сообщества доступен на тарифе «Фестиваль».'
+            )
+          ) : (
+            <AuthorCollection
+              user={user}
+              groupId={groupId}
+              targetAuthor={viewedAuthor}
+              format={activeFormat}
+              onBack={() => setViewedAuthor(null)}
+              onError={notifyError}
+              onSuccess={notifySuccess}
+            />
+          )
+        ) : !state.game ? (
+          <EmptyState
+            title="Конкурс ещё не начался"
+            description={
+              isAdmin
+                ? 'Создайте новый выпуск во вкладке «Управление», чтобы открыть приём работ.'
+                : 'Организатор скоро объявит новый выпуск — загляните чуть позже.'
+            }
           />
-        ) : tab === 'admin' && isAdmin ? (
-          <AdminPanel
-            vkId={user.vk_id}
-            groupId={effectiveGroupId}
-            state={state}
-            onRefresh={refresh}
-            onError={notifyError}
-            onSuccess={notifySuccess}
-          />
-        ) : state ? (
-          <GameBoard
-            vkId={user.vk_id}
-            groupId={effectiveGroupId}
-            state={state}
-            isAdmin={isAdmin}
-            onRefresh={refresh}
-            onError={notifyError}
-            onSuccess={notifySuccess}
-          />
-        ) : null}
+        ) : (
+          <>
+            <section className="card p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span className="font-ui text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                    Выпуск №{state.game.number} · {terms.formatName}
+                  </span>
+                  <h1 className="mt-1 text-2xl font-semibold leading-snug text-stone-900">«{state.game.theme}»</h1>
+                </div>
+                <span
+                  className={`font-ui rounded-full px-3 py-1 text-xs font-medium ${
+                    livePhase === 'submission'
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : livePhase === 'voting'
+                        ? 'bg-amber-50 text-amber-800'
+                        : 'bg-stone-100 text-stone-700'
+                  }`}
+                >
+                  {PHASE_LABELS[livePhase]}
+                </span>
+              </div>
+
+              {livePhase === 'submission' && (
+                <div className="mt-4">
+                  <Countdown
+                    targetIso={state.game.submission_deadline}
+                    label="До конца приёма работ"
+                    sublabel={`Окончание: ${formatMsk(state.game.submission_deadline)}`}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+
+              {livePhase === 'voting' && (
+                <div className="mt-4">
+                  <Countdown
+                    targetIso={state.game.voting_deadline}
+                    label="До подведения итогов"
+                    sublabel={`Итоги: ${formatMsk(state.game.voting_deadline)}`}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+
+              {livePhase === 'results' && (
+                <p className="font-ui mt-3 text-xs text-stone-500">
+                  Итоги подведены {formatMsk(state.game.voting_deadline)} — имена авторов раскрыты.
+                </p>
+              )}
+            </section>
+
+            {livePhase === 'submission' && !editingPoem && (
+              submitOpen ? (
+                <SubmitPoemForm
+                  vkId={user.vk_id}
+                  groupId={groupId}
+                  format={activeFormat}
+                  myCount={myPoems.length}
+                  maxPerAuthor={maxPerAuthor}
+                  allowDisableReviews={state.game.allow_disable_reviews}
+                  defaultReviewsDisabled={state.default_reviews_disabled}
+                  onSubmitted={() => {
+                    setSubmitOpen(false);
+                    notifySuccess(terms.submittedToast);
+                    void refresh();
+                  }}
+                  onError={notifyError}
+                  onCancelEdit={() => setSubmitOpen(false)}
+                />
+              ) : myPoems.length < maxPerAuthor ? (
+                <button
+                  type="button"
+                  onClick={() => setSubmitOpen(true)}
+                  className="btn-primary w-full justify-center py-3 text-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  {terms.submitButton}
+                </button>
+              ) : null
+            )}
+
+            {livePhase === 'submission' && editingPoem && (
+              <SubmitPoemForm
+                vkId={user.vk_id}
+                groupId={groupId}
+                format={activeFormat}
+                myCount={myPoems.length}
+                maxPerAuthor={maxPerAuthor}
+                allowDisableReviews={state.game.allow_disable_reviews}
+                defaultReviewsDisabled={state.default_reviews_disabled}
+                editing={{
+                  poemId: editingPoem.id,
+                  title: editingPoem.title,
+                  body: editingPoem.body,
+                  reviewsDisabled: editingPoem.reviews_disabled,
+                }}
+                onSubmitted={() => {
+                  setEditingPoem(null);
+                  notifySuccess('Изменения сохранены');
+                  void refresh();
+                }}
+                onError={notifyError}
+                onCancelEdit={() => setEditingPoem(null)}
+              />
+            )}
+
+            {livePhase === 'results' && <WinnersBlock winners={winners} format={activeFormat} />}
+
+            {livePhase === 'voting' && (
+              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
+              </div>
+            )}
+
+            <section className="space-y-4">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="font-ui text-sm font-semibold text-stone-700">
+                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
+                </h2>
+                <span className="font-ui text-xs text-stone-500">
+                  {state.poems.length} {plural(state.poems.length, terms.workCount[0], terms.workCount[1], terms.workCount[2])}
+                </span>
+              </div>
+
+              {orderedPoems.length === 0 ? (
+                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
+              ) : (
+                orderedPoems.map((poem) => (
+                  <PoemCard
+                    key={poem.id}
+                    poem={poem}
+                    game={state.game!}
+                    groupId={groupId}
+                    user={user}
+                    reviewBannedByMe={reviewBannedByMe}
+                    place={winnerPlaceByPoemId.get(poem.id)}
+                    onChanged={() => void refresh()}
+                    onError={notifyError}
+                    onSuccess={notifySuccess}
+                    onEdit={(p) => {
+                      setEditingPoem(p);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onOpenAuthor={setViewedAuthor}
+                  />
+                ))
+              )}
+            </section>
+          </>
+        )}
       </main>
-
-      <footer className="font-ui mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 text-[11px] text-ink-soft">
-        <button onClick={() => setLegalDoc('terms')} className="inline-flex items-center gap-1 hover:text-bordeaux hover:underline">
-          <Info className="h-3 w-3" />
-          Правила клуба
-        </button>
-        <span>·</span>
-        <button onClick={() => setLegalDoc('privacy')} className="hover:text-bordeaux hover:underline">
-          Конфиденциальность
-        </button>
-        <span>·</span>
-        <button onClick={() => setLegalDoc('offer')} className="hover:text-bordeaux hover:underline">
-          Оферта
-        </button>
-      </footer>
-
-      {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
-      <Toast message={toast} onClose={() => setToast(null)} />
     </div>
-  );
-}
-
-export function App() {
-  return (
-    <ErrorBoundary>
-      <AppContent />
-    </ErrorBoundary>
   );
 }
 
