@@ -414,5 +414,103 @@ function AppContent() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pt-5">
+           <main className="mx-auto max-w-3xl px-4 pt-5">
         {loadingState && !state ? (
+          <div className="rounded-3xl border border-hairline bg-card p-8 text-center">
+            <Feather className="mx-auto h-6 w-6 animate-pulse text-bordeaux" />
+            <p className="font-ui mt-2 text-xs text-ink-soft">Загружаем материалы конкурса…</p>
+          </div>
+        ) : tab === 'platform' && isSuperAdmin ? (
+          <SuperAdminPanel vkId={user.vk_id} onError={notifyError} onSuccess={notifySuccess} />
+        ) : effectiveGroupId === 0 && !isSuperAdmin ? (
+          <div className="rounded-3xl border border-hairline bg-card p-6 text-center sm:p-8">
+            <Award className="mx-auto h-8 w-8 text-bordeaux" />
+            <h2 className="font-serif mt-3 text-lg font-bold text-ink">Откройте приложение из сообщества</h2>
+            <p className="font-ui mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-soft">
+              Чтобы участвовать в конкурсе или настроить его для своей группы, запустите «Турнир талантов» через кнопку в
+              меню вашего поэтического сообщества ВКонтакте.
+            </p>
+          </div>
+        ) : state && !state.initialized && effectiveGroupId > 0 ? (
+          <CommunitySetup
+            vkId={user.vk_id}
+            groupId={effectiveGroupId}
+            isAdmin={isAdmin}
+            onDone={refresh}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : state && !isApproved ? (
+          <PendingScreen
+            status={state.me_status ?? 'pending'}
+            communityTitle={state.community?.title ?? 'Сообщество'}
+            chatUrl={state.community?.chat_url ?? null}
+            onRefresh={refresh}
+          />
+        ) : tab === 'archive' ? (
+          <ArchiveView
+            vkId={user.vk_id}
+            groupId={effectiveGroupId}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : tab === 'collection' ? (
+          <CollectionView
+            vkId={user.vk_id}
+            groupId={effectiveGroupId}
+            authorVkId={user.vk_id}
+            authorName={`${user.first_name} ${user.last_name}`.trim() || 'Автор'}
+            onError={notifyError}
+          />
+        ) : tab === 'admin' && isAdmin ? (
+          <AdminPanel
+            vkId={user.vk_id}
+            groupId={effectiveGroupId}
+            state={state}
+            onRefresh={refresh}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : state ? (
+          <GameBoard
+            vkId={user.vk_id}
+            groupId={effectiveGroupId}
+            state={state}
+            isAdmin={isAdmin}
+            onRefresh={refresh}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : null}
+      </main>
+
+      <footer className="font-ui mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 text-[11px] text-ink-soft">
+        <button onClick={() => setLegalDoc('terms')} className="inline-flex items-center gap-1 hover:text-bordeaux hover:underline">
+          <Info className="h-3 w-3" />
+          Правила клуба
+        </button>
+        <span>·</span>
+        <button onClick={() => setLegalDoc('privacy')} className="hover:text-bordeaux hover:underline">
+          Конфиденциальность
+        </button>
+        <span>·</span>
+        <button onClick={() => setLegalDoc('offer')} className="hover:text-bordeaux hover:underline">
+          Оферта
+        </button>
+      </footer>
+
+      {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
+      <Toast message={toast} onClose={() => setToast(null)} />
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
+  );
+}
+
+export default App;
