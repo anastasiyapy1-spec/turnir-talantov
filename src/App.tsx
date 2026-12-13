@@ -539,9 +539,17 @@ export function App() {
               'На тарифе «Клубный» архив прошлых сезонов недоступен. Перейдите на тариф «Фестиваль», чтобы открыть полную историю выпусков, победителей и рецензий.'
             )
           ) : (
-            <GamesArchive user={user} groupId={groupId} onError={notifyError} onSuccess={notifySuccess} />
+                      ) : (
+            <GamesArchive
+              user={user}
+              groupId={groupId}
+              isAdmin={isAdmin}
+              onOpenAuthor={setViewedAuthor}
+              onError={notifyError}
+            />
           )
-        ) : tab === 'collection' ? (
+          )
+                ) : tab === 'collection' ? (
           collectionAndArchiveLocked ? (
             renderClubLockedCard(
               'Мой сборник произведений',
@@ -549,10 +557,14 @@ export function App() {
             )
           ) : (
             <AuthorCollection
-              user={user}
+              viewerVkId={user.vk_id}
               groupId={groupId}
-              targetAuthor={null}
               format={activeFormat}
+              author={user}
+              currentGame={state.game ? { number: state.game.number, theme: state.game.theme } : null}
+              currentPoems={poemsList}
+              isSelf={true}
+              onBack={() => setTab('game')}
               onError={notifyError}
               onSuccess={notifySuccess}
             />
@@ -565,10 +577,13 @@ export function App() {
             )
           ) : (
             <AuthorCollection
-              user={user}
+              viewerVkId={user.vk_id}
               groupId={groupId}
-              targetAuthor={viewedAuthor}
               format={activeFormat}
+              author={viewedAuthor}
+              currentGame={state.game ? { number: state.game.number, theme: state.game.theme } : null}
+              currentPoems={poemsList}
+              isSelf={viewedAuthor.vk_id === user.vk_id}
               onBack={() => setViewedAuthor(null)}
               onError={notifyError}
               onSuccess={notifySuccess}
@@ -690,7 +705,7 @@ export function App() {
               />
             )}
 
-            {livePhase === 'results' && <WinnersBlock winners={winners} format={activeFormat} />}
+                        {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
 
             {livePhase === 'voting' && (
               <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
