@@ -1,0 +1,97 @@
+import { Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, Loader2, PlusCircle, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { addAppToCommunity } from '../lib/vk';
+
+interface Props {
+  isSuperAdmin: boolean;
+  onConnected: (newGroupId: number) => Promise<void>;
+  onOpenTestStand: () => void;
+  onOpenPlatform: () => void;
+  onError: (message: string) => void;
+}
+
+export function ConnectCommunity({ isSuperAdmin, onConnected, onOpenTestStand, onOpenPlatform, onError }: Props) {
+  const [connecting, setConnecting] = useState(false);
+
+  const handleSelectGroup = async () => {
+    if (connecting) return;
+    setConnecting(true);
+    try {
+      const selectedGroupId = await addAppToCommunity();
+      await onConnected(selectedGroupId);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.toLowerCase().includes('cancel') && !msg.toLowerCase().includes('user denied')) {
+        onError(msg || 'Не удалось подключить сообщество. Убедитесь, что вы администратор группы.');
+      }
+    } finally {
+      setConnecting(false);
+    }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="card border-emerald-200 p-6">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white">
+          <Feather className="h-6 w-6" />
+        </div>
+        <h2 className="text-center text-xl font-semibold text-stone-900">Подключите своё сообщество</h2>
+        <p className="font-ui mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-stone-500">
+          Выберите группу ВКонтакте, в которой вы являетесь администратором. Приложение добавится в меню вашего сообщества, и вы сразу сможете запустить свой первый конкурс.
+        </p>
+
+        <div className="mt-5 space-y-2 rounded-xl bg-stone-50 p-4 text-xs text-stone-600">
+          <p className="font-ui flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+            Первый пробный выпуск (до 10 участников) — бесплатно
+          </p>
+          <p className="font-ui flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+            Анонимный приём работ, голосование и автоматический подсчёт итогов
+          </p>
+          <p className="font-ui flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+            Вы автоматически станете главным организатором турнира в своей группе
+          </p>
+        </div>
+
+        <button onClick={handleSelectGroup} disabled={connecting} className="btn-primary mt-5 w-full py-3 text-sm">
+          {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
+          {connecting ? 'Подключаем сообщество…' : 'Выбрать моё сообщество в ВК'}
+        </button>
+
+        <div className="mt-4 border-t border-stone-100 pt-4 text-center">
+          <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
+          <a
+            href="https://vk.com"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
+          >
+            <PlusCircle className="h-4 w-4 text-emerald-700" />
+            Создать сообщество в ВК
+            <ExternalLink className="h-3.5 w-3.5 text-stone-400" />
+          </a>
+          <p className="font-ui mt-1.5 text-[11px] text-stone-400">
+            Создайте группу за 1 минуту, вернитесь сюда и нажмите «Выбрать моё сообщество в ВК».
+          </p>
+        </div>
+      </div>
+
+      {isSuperAdmin && (
+        <div className="card border-amber-200 bg-amber-50/40 p-4">
+          <p className="font-ui mb-2.5 text-xs font-medium text-amber-900">Режим владельца платформы</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onOpenTestStand} className="btn-secondary flex-1 text-xs">
+              <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
+              Тестовый стенд (группа 0)
+            </button>
+            <button onClick={onOpenPlatform} className="btn-secondary flex-1 text-xs">
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-700" />
+              Пульт платформы
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
