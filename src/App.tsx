@@ -539,7 +539,6 @@ export function App() {
               'На тарифе «Клубный» архив прошлых сезонов недоступен. Перейдите на тариф «Фестиваль», чтобы открыть полную историю выпусков, победителей и рецензий.'
             )
           ) : (
-                      ) : (
             <GamesArchive
               user={user}
               groupId={groupId}
@@ -547,7 +546,6 @@ export function App() {
               onOpenAuthor={setViewedAuthor}
               onError={notifyError}
             />
-          )
           )
                 ) : tab === 'collection' ? (
           collectionAndArchiveLocked ? (
