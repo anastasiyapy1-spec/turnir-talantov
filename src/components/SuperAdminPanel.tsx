@@ -361,3 +361,74 @@ export function SuperAdminPanel({ vkId, onError, onSuccess }: Props) {
                   ) : c.last_game ? (
                     <span className="flex items-center gap-1 text-emerald-800">
                       <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Выпуск №{c.last_game.number}: {PHASE_NAMES[c.last_game.phase]} · работ: {c.last_game.poems_count}
+                    </span>
+                  ) : (
+                    <span>Настроено, но первый выпуск ещё не создан</span>
+                  )}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => handleGrantPlan(c.vk_group_id, 'club', 30)}
+                    disabled={busy}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    <Crown className="h-3 w-3 text-emerald-700" />
+                    +30 дн. Клубный
+                  </button>
+                  <button
+                    onClick={() => handleGrantPlan(c.vk_group_id, 'premium', 30)}
+                    disabled={busy}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    <Crown className="h-3 w-3 text-amber-600" />
+                    +30 дн. Фестиваль
+                  </button>
+                  <button
+                    onClick={() => handleGrantPlan(c.vk_group_id, 'premium', 365)}
+                    disabled={busy}
+                    className="btn-secondary px-2.5 py-1 text-xs"
+                  >
+                    +1 год Фестиваль
+                  </button>
+                  {c.chief_admin && (
+                    <button
+                      onClick={() => handleResetTrial(c.chief_admin!.vk_id)}
+                      disabled={busy}
+                      title="Разрешить этому админу ещё один бесплатный триал"
+                      className="font-ui ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-stone-500 hover:bg-stone-200"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Сбросить триал админу
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {errors.length > 0 && (
+        <div className="card p-5">
+          <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-red-800">
+            <AlertTriangle className="h-4 w-4" />
+            Последние ошибки сервиса ({errors.length})
+          </h3>
+          <div className="space-y-2">
+            {errors.map((e) => (
+              <div key={e.id} className="rounded-xl bg-red-50 px-3.5 py-2 text-xs text-red-900">
+                <p className="font-medium">
+                  {formatDate(e.created_at)} · club{e.vk_group_id ?? 0} · id{e.vk_id ?? '?'} ({e.context})
+                </p>
+                <p className="mt-0.5 text-red-700">{e.message}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
