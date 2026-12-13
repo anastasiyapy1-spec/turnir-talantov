@@ -1,22 +1,33 @@
 import { Settings2, Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { saveCommunitySettings } from '@/lib/api';
-import { FORMAT_KEYS, FORMAT_TERMS } from '@/lib/terms';
-import type { AccessMode, CommunityInfo, ContestFormat, CurrentUser } from '@/lib/types';
+import { saveCommunitySettings } from '../lib/api';
+import { FORMAT_KEYS, FORMAT_TERMS } from '../lib/terms';
+import type { AccessMode, ContestFormat, CurrentUser } from '../lib/types';
 
 interface Props {
   user: CurrentUser;
   groupId: number;
-  community: CommunityInfo | null;
-  onSaved: () => void;
+  initialFormat?: ContestFormat;
+  initialAccessMode?: AccessMode;
+  initialChatUrl?: string;
+  onCompleted: () => void;
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
 }
 
-export function WelcomeSetup({ user, groupId, community, onSaved, onError, onSuccess }: Props) {
-  const [format, setFormat] = useState<ContestFormat>(community?.format ?? 'poetry');
-  const [accessMode, setAccessMode] = useState<AccessMode>(community?.access_mode ?? 'closed');
-  const [chatUrl, setChatUrl] = useState(community?.chat_url ?? '');
+export function WelcomeSetup({
+  user,
+  groupId,
+  initialFormat = 'poetry',
+  initialAccessMode = 'closed',
+  initialChatUrl = '',
+  onCompleted,
+  onError,
+  onSuccess,
+}: Props) {
+  const [format, setFormat] = useState<ContestFormat>(initialFormat);
+  const [accessMode, setAccessMode] = useState<AccessMode>(initialAccessMode);
+  const [chatUrl, setChatUrl] = useState(initialChatUrl);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -25,7 +36,7 @@ export function WelcomeSetup({ user, groupId, community, onSaved, onError, onSuc
     try {
       await saveCommunitySettings(user.vk_id, groupId, format, accessMode, chatUrl.trim());
       onSuccess('Настройки сохранены — можно запускать первый выпуск');
-      onSaved();
+      onCompleted();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
@@ -124,7 +135,7 @@ export function WelcomeSetup({ user, groupId, community, onSaved, onError, onSuc
             id="welcome-chat"
             value={chatUrl}
             onChange={(e) => setChatUrl(e.target.value)}
-            placeholder="https://vk.ru/your_community"
+            placeholder="https://vk.ru"
             className="input"
           />
           <p className="mt-1 text-xs text-stone-400">Покажется кнопкой в шапке приложения.</p>
