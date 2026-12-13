@@ -188,3 +188,12 @@ export async function sendText(message: string, link?: string): Promise<'shared'
     return 'copied';
   }
 }
+
+export async function addAppToCommunity(): Promise<number> {
+  const res = (await vkBridge.send('VKWebAppAddToCommunity')) as unknown;
+  if (res && typeof res === 'object' && 'group_id' in res) {
+    const gid = Number((res as { group_id: unknown }).group_id);
+    if (Number.isFinite(gid) && gid > 0) return gid;
+  }
+  throw new Error('Сообщество не выбрано');
+}
