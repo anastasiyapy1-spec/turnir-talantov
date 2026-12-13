@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthorCollection } from './components/AuthorCollection';
+import { ConnectCommunity } from './components/ConnectCommunity';
 import { Countdown } from './components/Countdown';
 import { EmptyState } from './components/EmptyState';
 import { GamesArchive } from './components/GamesArchive';
@@ -85,6 +86,7 @@ export function App() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [setupSkipped, setSetupSkipped] = useState(false);
+  const [testStandEntered, setTestStandEntered] = useState(false);
 
   const notifyError = useCallback((text: string) => setToast({ kind: 'error', text }), []);
   const notifySuccess = useCallback((text: string) => setToast({ kind: 'success', text }), []);
@@ -179,7 +181,7 @@ export function App() {
     return map;
   }, [winners]);
 
-   const orderedPoems = useMemo(() => {
+  const orderedPoems = useMemo(() => {
     const list = Array.isArray(state?.poems) ? state.poems : [];
     if (livePhase !== 'results') return list;
     return [...list].sort((a, b) => b.likes_count - a.likes_count || a.number - b.number);
@@ -222,6 +224,7 @@ export function App() {
       setAuthBusy(false);
     }
   };
+
   const handleLogout = () => {
     setUser(null);
     setState(null);
@@ -231,7 +234,6 @@ export function App() {
     setViewedAuthor(null);
     saveUser(null);
   };
-
   if (vkChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50">
@@ -310,7 +312,8 @@ export function App() {
   const myPoems = poemsList.filter((p) => p.is_mine);
   const maxPerAuthor = state?.game?.max_poems_per_author ?? 3;
   const reviewBannedByMe = myPoems.some((p) => p.reviews_disabled);
-  const showWelcomeSetup = Boolean(state && isAdmin && community && !community.initialized && !setupSkipped);
+  const showConnectScreen = groupId === 0 && !testStandEntered && tab !== 'platform';
+  const showWelcomeSetup = Boolean(state && !showConnectScreen && isAdmin && community && !community.initialized && !setupSkipped);
 
   const rawChatUrl = community?.chat_url?.trim() ?? '';
   const headerChatHref = rawChatUrl
@@ -340,6 +343,7 @@ export function App() {
       )}
     </div>
   );
+
   return (
     <div className="min-h-screen bg-stone-50 pb-12">
       <Toast message={toast} onClose={() => setToast(null)} />
@@ -397,7 +401,7 @@ export function App() {
           </div>
         </div>
 
-        {(status === 'approved' || isSuperAdmin) && !showWelcomeSetup && (
+        {(status === 'approved' || isSuperAdmin) && !showWelcomeSetup && !showConnectScreen && (
           <nav className="mx-auto flex max-w-2xl flex-wrap gap-1 px-4 pb-2.5">
             <button
               onClick={() => {
@@ -461,28 +465,28 @@ export function App() {
               </button>
             )}
             {isSuperAdmin && (
-              <button
-                onClick={() => {
-                  setTab('platform');
-                  setViewedAuthor(null);
-                }}
-                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Платформа
-              </button>
-            )}
-          </nav>
-        )}
-      </header>
-
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
         {!state ? (
           <div className="card p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
           </div>
+        ) : showConnectScreen ? (
+          <ConnectCommunity
+            isSuperAdmin={isSuperAdmin}
+            onConnected={async (newGroupId) => {
+              await ensureMembership(user.vk_id, newGroupId, true);
+              setGroupId(newGroupId);
+              setIsGroupAdmin(true);
+              setSetupSkipped(false);
+              setTab('game');
+              const next = await getAppState(user.vk_id, newGroupId);
+              setState(next);
+              notifySuccess(`Сообщество club${newGroupId} подключено!`);
+            }}
+            onOpenTestStand={() => setTestStandEntered(true)}
+            onOpenPlatform={() => setTab('platform')}
+            onError={notifyError}
+          />
         ) : showWelcomeSetup && community ? (
           <WelcomeSetup
             user={user}
@@ -547,7 +551,7 @@ export function App() {
               onError={notifyError}
             />
           )
-                ) : tab === 'collection' ? (
+        ) : tab === 'collection' ? (
           collectionAndArchiveLocked ? (
             renderClubLockedCard(
               'Мой сборник произведений',
@@ -703,7 +707,7 @@ export function App() {
               />
             )}
 
-                        {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
+            {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
 
             {livePhase === 'voting' && (
               <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
