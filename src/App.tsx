@@ -465,7 +465,23 @@ export function App() {
               </button>
             )}
             {isSuperAdmin && (
-      <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+              <button
+                onClick={() => {
+                  setTab('platform');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Платформа
+              </button>
+            )}
+          </nav>
+        )}
+      </header>
+            <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
         {!state ? (
           <div className="card p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
