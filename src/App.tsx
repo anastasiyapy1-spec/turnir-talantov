@@ -179,10 +179,10 @@ export function App() {
     return map;
   }, [winners]);
 
-  const orderedPoems = useMemo(() => {
-    if (!state) return [];
-    if (livePhase !== 'results') return state.poems;
-    return [...state.poems].sort((a, b) => b.likes_count - a.likes_count || a.number - b.number);
+   const orderedPoems = useMemo(() => {
+    const list = Array.isArray(state?.poems) ? state.poems : [];
+    if (livePhase !== 'results') return list;
+    return [...list].sort((a, b) => b.likes_count - a.likes_count || a.number - b.number);
   }, [state, livePhase]);
 
   useEffect(() => {
@@ -306,7 +306,8 @@ export function App() {
   const community = state?.community;
   const activeFormat = state?.game?.format ?? community?.format ?? 'poetry';
   const terms = termsFor(activeFormat);
-  const myPoems = state?.poems.filter((p) => p.is_mine) ?? [];
+  const poemsList = Array.isArray(state?.poems) ? state.poems : [];
+  const myPoems = poemsList.filter((p) => p.is_mine);
   const maxPerAuthor = state?.game?.max_poems_per_author ?? 3;
   const reviewBannedByMe = myPoems.some((p) => p.reviews_disabled);
   const showWelcomeSetup = Boolean(state && isAdmin && community && !community.initialized && !setupSkipped);
