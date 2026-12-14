@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowLeftRight,
   BookMarked,
   Clock,
   Crown,
@@ -18,7 +19,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthorCollection } from './components/AuthorCollection';
-import { ConnectCommunity } from './components/ConnectCommunity';
+import { ConnectCommunity, loadSavedGroups, rememberConnectedGroup } from './components/ConnectCommunity';
 import { Countdown } from './components/Countdown';
 import { EmptyState } from './components/EmptyState';
 import { GamesArchive } from './components/GamesArchive';
@@ -102,19 +103,23 @@ export function App() {
       try {
         const ctx = await getVkLaunchContext();
         if (cancelled) return;
-        setGroupId(ctx.groupId);
-        setIsGroupAdmin(ctx.isGroupAdmin);
+        const savedList = loadSavedGroups();
+        const effectiveGroupId = ctx.groupId > 0 ? ctx.groupId : savedList.length === 1 ? savedList[0] : 0;
+        const effectiveAdmin = ctx.groupId > 0 ? ctx.isGroupAdmin : effectiveGroupId > 0 ? true : false;
+        if (ctx.groupId > 0 && ctx.isGroupAdmin) rememberConnectedGroup(ctx.groupId);
+        setGroupId(effectiveGroupId);
+        setIsGroupAdmin(effectiveAdmin);
         setIsVkLaunch(ctx.isVkLaunch);
         if (ctx.profile) {
           await registerOrLogin(ctx.profile);
-          await ensureMembership(ctx.profile.vk_id, ctx.groupId, ctx.isGroupAdmin);
+          await ensureMembership(ctx.profile.vk_id, effectiveGroupId, effectiveAdmin);
           if (cancelled) return;
           setUser(ctx.profile);
           saveUser(ctx.profile);
         } else if (loadSavedUser()) {
           const saved = loadSavedUser()!;
           await registerOrLogin(saved);
-          await ensureMembership(saved.vk_id, ctx.groupId, ctx.isGroupAdmin);
+          await ensureMembership(saved.vk_id, effectiveGroupId, effectiveAdmin);
         }
       } catch (err) {
         if (!cancelled) notifyError(err instanceof Error ? err.message : 'Ошибка входа');
@@ -379,6 +384,23 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {(groupId > 0 || testStandEntered) && (isAdmin || isSuperAdmin) && (
+              <button
+                onClick={() => {
+                  setGroupId(0);
+                  setTestStandEntered(false);
+                  setTab('game');
+                  setViewedAuthor(null);
+                  setEditingPoem(null);
+                  setSubmitOpen(false);
+                }}
+                title="Переключить или добавить сообщество"
+                className="font-ui inline-flex items-center gap-1 rounded-xl border border-stone-200 px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 text-emerald-700" />
+                <span className="hidden sm:inline">Сменить</span>
+              </button>
+            )}
             <button
               onClick={() => void refresh()}
               disabled={loading}
@@ -441,47 +463,7 @@ export function App() {
               Мой сборник
               {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
             </button>
-            {isAdmin && (
-              <button
-                onClick={() => {
-                  setTab('manage');
-                  setViewedAuthor(null);
-                }}
-                className={`font-ui relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-                  tab === 'manage' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-                }`}
-              >
-                <Settings className="h-3.5 w-3.5" />
-                Управление
-                {pendingCount > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-xs font-semibold ${
-                      tab === 'manage' ? 'bg-white text-emerald-900' : 'bg-amber-500 text-white'
-                    }`}
-                  >
-                    {pendingCount}
-                  </span>
-                )}
-              </button>
-            )}
-            {isSuperAdmin && (
-              <button
-                onClick={() => {
-                  setTab('platform');
-                  setViewedAuthor(null);
-                }}
-                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Платформа
-              </button>
-            )}
-          </nav>
-        )}
-      </header>
-            <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+<main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
         {!state ? (
           <div className="card p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
@@ -498,6 +480,15 @@ export function App() {
               const next = await getAppState(user.vk_id, newGroupId);
               setState(next);
               notifySuccess(`Сообщество club${newGroupId} подключено!`);
+            }}
+            onOpenExisting={async (existingGroupId) => {
+              await ensureMembership(user.vk_id, existingGroupId, true);
+              setGroupId(existingGroupId);
+              setIsGroupAdmin(true);
+              setSetupSkipped(false);
+              setTab('game');
+              const next = await getAppState(user.vk_id, existingGroupId);
+              setState(next);
             }}
             onOpenTestStand={() => setTestStandEntered(true)}
             onOpenPlatform={() => setTab('platform')}
@@ -617,7 +608,7 @@ export function App() {
             }
           />
         ) : (
-          <>
+            <>
             <section className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
