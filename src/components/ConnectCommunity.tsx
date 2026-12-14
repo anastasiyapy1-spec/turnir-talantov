@@ -1,8 +1,9 @@
-import { ArrowRight, Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, Loader2, PlusCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, ListFilter, Loader2, PlusCircle, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { addAppToCommunity } from '../lib/vk';
+import { addAppToCommunity, fetchMyAdminGroups, type VkAdminGroup } from '../lib/vk';
 
 const SAVED_GROUPS_KEY = 'turnir_connected_groups_v1';
+const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 
 export function loadSavedGroups(): number[] {
   try {
@@ -15,12 +16,28 @@ export function loadSavedGroups(): number[] {
   }
 }
 
-export function rememberConnectedGroup(groupId: number) {
+function loadSavedNames(): Record<number, string> {
+  try {
+    const raw = localStorage.getItem(SAVED_NAMES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function rememberConnectedGroup(groupId: number, name?: string) {
   if (groupId <= 0) return;
   try {
     const current = loadSavedGroups();
     if (!current.includes(groupId)) {
       localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify([groupId, ...current]));
+    }
+    if (name && name.trim()) {
+      const names = loadSavedNames();
+      names[groupId] = name.trim();
+      localStorage.setItem(SAVED_NAMES_KEY, JSON.stringify(names));
     }
   } catch {
     /* ignore */
@@ -46,7 +63,10 @@ export function ConnectCommunity({
 }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [openingId, setOpeningId] = useState<number | null>(null);
+  const [loadingMyGroups, setLoadingMyGroups] = useState(false);
+  const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
   const [savedGroups] = useState<number[]>(() => loadSavedGroups());
+  const [savedNames, setSavedNames] = useState<Record<number, string>>(() => loadSavedNames());
 
   const handleSelectGroup = async () => {
     if (connecting) return;
@@ -58,17 +78,41 @@ export function ConnectCommunity({
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (!msg.toLowerCase().includes('cancel') && !msg.toLowerCase().includes('user denied')) {
-        onError(msg || 'Не удалось подключить сообщество. Убедитесь, что вы администратор группы.');
+        onError(msg || 'Не удалось подключить сообщество.');
       }
     } finally {
       setConnecting(false);
     }
   };
 
-  const handleOpenSaved = async (gid: number) => {
+  const handleLoadMyGroups = async () => {
+    if (loadingMyGroups) return;
+    setLoadingMyGroups(true);
+    try {
+      const groups = await fetchMyAdminGroups();
+      setVkAdminGroups(groups);
+      for (const g of groups) {
+        if (savedGroups.includes(g.id)) rememberConnectedGroup(g.id, g.name);
+      }
+      setSavedNames(loadSavedNames());
+      if (groups.length === 0) {
+        onError('У вас пока нет сообществ, где вы администратор. Создайте группу по кнопке ниже.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.toLowerCase().includes('cancel') && !msg.toLowerCase().includes('user denied')) {
+        onError(msg || 'Не удалось загрузить список сообществ');
+      }
+    } finally {
+      setLoadingMyGroups(false);
+    }
+  };
+
+  const handleOpenGroup = async (gid: number, name?: string) => {
     if (openingId !== null) return;
     setOpeningId(gid);
     try {
+      rememberConnectedGroup(gid, name);
       await onOpenExisting(gid);
     } finally {
       setOpeningId(null);
@@ -80,18 +124,18 @@ export function ConnectCommunity({
         <div className="card border-emerald-300 bg-emerald-50/40 p-5">
           <h3 className="font-ui text-sm font-semibold text-emerald-950">Ваши подключённые сообщества</h3>
           <p className="font-ui mt-1 text-xs text-stone-600">
-            Выберите сообщество или класс, чтобы перейти в управление его конкурсом:
+            Нажмите на сообщество или класс, чтобы сразу перейти в управление конкурсом:
           </p>
           <div className="mt-3 space-y-2">
             {savedGroups.map((gid) => (
               <button
                 key={gid}
-                onClick={() => void handleOpenSaved(gid)}
+                onClick={() => void handleOpenGroup(gid, savedNames[gid])}
                 disabled={openingId !== null}
                 className="btn-primary flex w-full items-center justify-between px-4 py-2.5 text-xs"
               >
-                <span>Сообщество club{gid}</span>
-                {openingId === gid ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                <span className="truncate">{savedNames[gid] || `Сообщество club${gid}`}</span>
+                {openingId === gid ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <ArrowRight className="h-4 w-4 shrink-0" />}
               </button>
             ))}
           </div>
@@ -126,6 +170,42 @@ export function ConnectCommunity({
           {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
           {connecting ? 'Подключаем сообщество…' : 'Выбрать моё сообщество в ВК'}
         </button>
+
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => void handleLoadMyGroups()}
+            disabled={loadingMyGroups}
+            className="btn-secondary w-full justify-center py-2.5 text-xs"
+          >
+            {loadingMyGroups ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListFilter className="h-4 w-4 text-emerald-700" />}
+            {loadingMyGroups ? 'Загружаем список групп…' : 'Показать мои сообщества ВК (если уже подключали)'}
+          </button>
+
+          {vkAdminGroups && vkAdminGroups.length > 0 && (
+            <div className="mt-3 space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
+              <p className="font-ui mb-2 text-[11px] font-medium text-stone-500">
+                Нажмите на нужную группу для входа:
+              </p>
+              {vkAdminGroups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => void handleOpenGroup(g.id, g.name)}
+                  disabled={openingId !== null}
+                  className="font-ui flex w-full items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-800 transition hover:border-emerald-400 hover:bg-emerald-50"
+                >
+                  <span className="truncate">{g.name}</span>
+                  {openingId === g.id ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" />
+                  ) : (
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="mt-4 border-t border-stone-100 pt-4 text-center">
           <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
