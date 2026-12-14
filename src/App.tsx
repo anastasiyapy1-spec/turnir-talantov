@@ -463,10 +463,48 @@ export function App() {
               Мой сборник
               {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
             </button>
-            {isAdmin && (
+                       {isAdmin && (
               <button
                 onClick={() => {
-      <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+                  setTab('manage');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'manage' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Управление
+                {pendingCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-xs font-semibold ${
+                      tab === 'manage' ? 'bg-white text-emerald-900' : 'bg-amber-500 text-white'
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {isSuperAdmin && (
+              <button
+                onClick={() => {
+                  setTab('platform');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Платформа
+              </button>
+            )}
+          </nav>
+        )}
+      </header>
+
+            <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
         {!state ? (
           <div className="card p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
