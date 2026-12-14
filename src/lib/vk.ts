@@ -14,6 +14,11 @@ export interface VkLaunchContext {
   isVkLaunch: boolean;
 }
 
+export interface VkAdminGroup {
+  id: number;
+  name: string;
+}
+
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
     promise,
@@ -191,9 +196,45 @@ export async function sendText(message: string, link?: string): Promise<'shared'
 
 export async function addAppToCommunity(): Promise<number> {
   const res = (await vkBridge.send('VKWebAppAddToCommunity')) as unknown;
-  if (res && typeof res === 'object' && 'group_id' in res) {
-    const gid = Number((res as { group_id: unknown }).group_id);
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    const rawId =
+      obj.group_id ??
+      obj.groupId ??
+      (obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>).group_id : undefined);
+    const gid = Number(rawId);
     if (Number.isFinite(gid) && gid > 0) return gid;
   }
-  throw new Error('Сообщество не выбрано');
+  throw new Error('Не удалось добавить в эту группу. Если приложение уже установлено в ней, нажмите «Показать мои сообщества ВК» ниже.');
+}
+
+export async function fetchMyAdminGroups(): Promise<VkAdminGroup[]> {
+  const appId = Number(readLaunchParams().vk_app_id) || 54945253;
+  const tokenRes = (await vkBridge.send('VKWebAppGetAuthToken', {
+    app_id: appId,
+    scope: 'groups',
+  })) as { access_token?: string };
+
+  if (!tokenRes?.access_token) {
+    throw new Error('Не удалось получить доступ к списку сообществ ВК');
+  }
+
+  const apiRes = (await vkBridge.send('VKWebAppCallAPIMethod', {
+    method: 'groups.get',
+    params: {
+      filter: 'admin',
+      extended: 1,
+      count: 100,
+      v: '5.199',
+      access_token: tokenRes.access_token,
+    },
+  })) as { response?: { items?: Array<{ id?: number; name?: string }> } };
+
+  const items = Array.isArray(apiRes?.response?.items) ? apiRes.response.items : [];
+  return items
+    .filter((g) => typeof g.id === 'number' && g.id > 0)
+    .map((g) => ({
+      id: Number(g.id),
+      name: String(g.name || `Сообщество club${g.id}`),
+    }));
 }
