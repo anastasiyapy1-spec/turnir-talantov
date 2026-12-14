@@ -1,23 +1,59 @@
-import { Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, Loader2, PlusCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, Loader2, PlusCircle, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { addAppToCommunity } from '../lib/vk';
+
+const SAVED_GROUPS_KEY = 'turnir_connected_groups_v1';
+
+export function loadSavedGroups(): number[] {
+  try {
+    const raw = localStorage.getItem(SAVED_GROUPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'number' && id > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberConnectedGroup(groupId: number) {
+  if (groupId <= 0) return;
+  try {
+    const current = loadSavedGroups();
+    if (!current.includes(groupId)) {
+      localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify([groupId, ...current]));
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 interface Props {
   isSuperAdmin: boolean;
   onConnected: (newGroupId: number) => Promise<void>;
+  onOpenExisting: (existingGroupId: number) => Promise<void>;
   onOpenTestStand: () => void;
   onOpenPlatform: () => void;
   onError: (message: string) => void;
 }
 
-export function ConnectCommunity({ isSuperAdmin, onConnected, onOpenTestStand, onOpenPlatform, onError }: Props) {
+export function ConnectCommunity({
+  isSuperAdmin,
+  onConnected,
+  onOpenExisting,
+  onOpenTestStand,
+  onOpenPlatform,
+  onError,
+}: Props) {
   const [connecting, setConnecting] = useState(false);
+  const [openingId, setOpeningId] = useState<number | null>(null);
+  const [savedGroups] = useState<number[]>(() => loadSavedGroups());
 
   const handleSelectGroup = async () => {
     if (connecting) return;
     setConnecting(true);
     try {
       const selectedGroupId = await addAppToCommunity();
+      rememberConnectedGroup(selectedGroupId);
       await onConnected(selectedGroupId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -28,8 +64,40 @@ export function ConnectCommunity({ isSuperAdmin, onConnected, onOpenTestStand, o
       setConnecting(false);
     }
   };
+
+  const handleOpenSaved = async (gid: number) => {
+    if (openingId !== null) return;
+    setOpeningId(gid);
+    try {
+      await onOpenExisting(gid);
+    } finally {
+      setOpeningId(null);
+    }
+  };
   return (
     <div className="space-y-4">
+      {savedGroups.length > 0 && (
+        <div className="card border-emerald-300 bg-emerald-50/40 p-5">
+          <h3 className="font-ui text-sm font-semibold text-emerald-950">Ваши подключённые сообщества</h3>
+          <p className="font-ui mt-1 text-xs text-stone-600">
+            Выберите сообщество или класс, чтобы перейти в управление его конкурсом:
+          </p>
+          <div className="mt-3 space-y-2">
+            {savedGroups.map((gid) => (
+              <button
+                key={gid}
+                onClick={() => void handleOpenSaved(gid)}
+                disabled={openingId !== null}
+                className="btn-primary flex w-full items-center justify-between px-4 py-2.5 text-xs"
+              >
+                <span>Сообщество club{gid}</span>
+                {openingId === gid ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="card border-emerald-200 p-6">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white">
           <Feather className="h-6 w-6" />
