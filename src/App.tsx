@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  Share2,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -34,14 +35,17 @@ import { WinnersBlock } from './components/WinnersBlock';
 import { ensureMembership, getAppState, registerOrLogin } from './lib/api';
 import { computeWinners, formatMsk, PHASE_LABELS, phaseOfGame } from './lib/phase';
 import { termsFor } from './lib/terms';
+import { buildInvitationText } from './lib/texts';
+import { parseGameTheme } from './lib/themeImage';
 import { displayName, plural } from './lib/types';
 import type { AppState, CurrentUser, PersonInfo, Poem } from './lib/types';
-import { getVkLaunchContext } from './lib/vk';
+import { getVkLaunchContext, shareToChat } from './lib/vk';
 
 const USER_STORAGE_KEY = 'poetry_contest_user_v1';
 const LAST_GAME_KEY = 'poetry_contest_last_game_id';
 const THEME_STORAGE_KEY = 'turnir_theme_v1';
 const SUPER_ADMIN_VK_ID = '18912302';
+const APP_SHARE_BASE = ['https://vk.ru', 'app54945253'].join('/');
 
 type Tab = 'game' | 'archive' | 'collection' | 'manage' | 'platform';
 type ThemeMode = 'light' | 'dark';
@@ -202,6 +206,24 @@ export function App() {
     prevPhaseRef.current = livePhase;
   }, [livePhase, refresh]);
 
+  const parsedGameTheme = useMemo(() => (state?.game ? parseGameTheme(state.game.theme) : null), [state?.game?.theme]);
+  const cleanGame = useMemo(
+    () => (state?.game && parsedGameTheme ? { ...state.game, theme: parsedGameTheme.title } : null),
+    [state?.game, parsedGameTheme]
+  );
+
+  const handleInviteMainScreen = async () => {
+    if (!cleanGame) return;
+    const shareLink = groupId > 0 ? `${APP_SHARE_BASE}?vk_group_id=${groupId}` : APP_SHARE_BASE;
+    const text = buildInvitationText(cleanGame, shareLink);
+    try {
+      const result = await shareToChat(text, shareLink);
+      notifySuccess(result === 'shared' ? 'Приглашение отправлено' : 'Приглашение скопировано — отправьте в чат');
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Не удалось отправить приглашение');
+    }
+  };
+
   const winners = useMemo(() => {
     if (!state || livePhase !== 'results') return [];
     return computeWinners(state.poems);
@@ -222,8 +244,8 @@ export function App() {
   }, [state, livePhase]);
 
   const currentGameInfo = useMemo(
-    () => (state?.game ? { number: state.game.number, theme: state.game.theme } : null),
-    [state?.game?.number, state?.game?.theme]
+    () => (cleanGame ? { number: cleanGame.number, theme: cleanGame.theme } : null),
+    [cleanGame?.number, cleanGame?.theme]
   );
 
   useEffect(() => {
@@ -273,6 +295,7 @@ export function App() {
     setViewedAuthor(null);
     saveUser(null);
   };
+
   if (vkChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50">
@@ -487,26 +510,6 @@ export function App() {
                 setViewedAuthor(null);
               }}
               className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-                tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-              }`}
-            >
-              <Archive className="h-3.5 w-3.5" />
-              Архив
-              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
-            </button>
-            <button
-              onClick={() => {
-                setTab('collection');
-                setViewedAuthor(null);
-              }}
-              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-                tab === 'collection' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
-              }`}
-            >
-              <BookMarked className="h-3.5 w-3.5" />
-              Мой сборник
-              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
-            </button>
             {isAdmin && (
               <button
                 onClick={() => {
@@ -702,7 +705,7 @@ export function App() {
               onSuccess={notifySuccess}
             />
           )
-        ) : !state.game ? (
+        ) : !cleanGame ? (
           <EmptyState
             title="Конкурс ещё не начался"
             description={
@@ -717,9 +720,9 @@ export function App() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <span className="font-ui text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                    Выпуск №{state.game.number} · {terms.formatName}
+                    Выпуск №{cleanGame.number} · {terms.formatName}
                   </span>
-                  <h1 className="mt-1 text-2xl font-semibold leading-snug text-stone-900">«{state.game.theme}»</h1>
+                  <h1 className="mt-1 text-2xl font-semibold leading-snug text-stone-900">«{cleanGame.theme}»</h1>
                 </div>
                 <span
                   className={`font-ui rounded-full px-3 py-1 text-xs font-medium ${
@@ -734,12 +737,29 @@ export function App() {
                 </span>
               </div>
 
+              {parsedGameTheme?.imageUrl && (
+                <div className="mt-3.5">
+                  <a
+                    href={parsedGameTheme.imageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
+                  >
+                    <img
+                      src={parsedGameTheme.imageUrl}
+                      alt={cleanGame.theme}
+                      className="mx-auto max-h-80 w-full object-contain"
+                    />
+                  </a>
+                </div>
+              )}
+
               {livePhase === 'submission' && (
                 <div className="mt-4">
                   <Countdown
-                    targetIso={state.game.submission_deadline}
+                    targetIso={cleanGame.submission_deadline}
                     label="До конца приёма работ"
-                    sublabel={`Окончание: ${formatMsk(state.game.submission_deadline)}`}
+                    sublabel={`Окончание: ${formatMsk(cleanGame.submission_deadline)}`}
                     nowMs={nowMs}
                   />
                 </div>
@@ -748,9 +768,9 @@ export function App() {
               {livePhase === 'voting' && (
                 <div className="mt-4">
                   <Countdown
-                    targetIso={state.game.voting_deadline}
+                    targetIso={cleanGame.voting_deadline}
                     label="До подведения итогов"
-                    sublabel={`Итоги: ${formatMsk(state.game.voting_deadline)}`}
+                    sublabel={`Итоги: ${formatMsk(cleanGame.voting_deadline)}`}
                     nowMs={nowMs}
                   />
                 </div>
@@ -758,8 +778,21 @@ export function App() {
 
               {livePhase === 'results' && (
                 <p className="font-ui mt-3 text-xs text-stone-500">
-                  Итоги подведены {formatMsk(state.game.voting_deadline)} — имена авторов раскрыты.
+                  Итоги подведены {formatMsk(cleanGame.voting_deadline)} — имена авторов раскрыты.
                 </p>
+              )}
+
+              {livePhase !== 'results' && (
+                <div className="mt-4 border-t border-stone-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleInviteMainScreen()}
+                    className="btn-secondary w-full justify-center py-2 text-xs"
+                  >
+                    <Share2 className="h-3.5 w-3.5 text-emerald-700" />
+                    Пригласить в игру
+                  </button>
+                </div>
               )}
             </section>
 
@@ -771,7 +804,7 @@ export function App() {
                   format={activeFormat}
                   myCount={myPoems.length}
                   maxPerAuthor={maxPerAuthor}
-                  allowDisableReviews={state.game.allow_disable_reviews}
+                  allowDisableReviews={cleanGame.allow_disable_reviews}
                   defaultReviewsDisabled={state.default_reviews_disabled}
                   onSubmitted={() => {
                     setSubmitOpen(false);
@@ -800,7 +833,7 @@ export function App() {
                 format={activeFormat}
                 myCount={myPoems.length}
                 maxPerAuthor={maxPerAuthor}
-                allowDisableReviews={state.game.allow_disable_reviews}
+                allowDisableReviews={cleanGame.allow_disable_reviews}
                 defaultReviewsDisabled={state.default_reviews_disabled}
                 editing={{
                   poemId: editingPoem.id,
@@ -844,7 +877,7 @@ export function App() {
                   <PoemCard
                     key={poem.id}
                     poem={poem}
-                    game={state.game!}
+                    game={cleanGame}
                     groupId={groupId}
                     user={user}
                     reviewBannedByMe={reviewBannedByMe}
