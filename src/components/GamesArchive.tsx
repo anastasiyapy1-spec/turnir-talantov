@@ -5,6 +5,7 @@ import { WinnersBlock } from '@/components/WinnersBlock';
 import { listGamesArchive } from '@/lib/api';
 import { formatMsk, placeByPoemId } from '@/lib/phase';
 import { buildAnthologyText, buildResultsListText, buildResultsText } from '@/lib/texts';
+import { parseGameTheme } from '@/lib/themeImage';
 import { sendText } from '@/lib/vk';
 import type { ArchiveGame, CurrentUser, PersonInfo } from '@/lib/types';
 
@@ -92,6 +93,9 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
         const isOpen = openGameId === g.id;
         const placeMap = isOpen ? placeByPoemId(g.poems) : new Map<string, number>();
         const hasPoems = g.poems.length > 0;
+        const parsed = parseGameTheme(g.theme);
+        const cleanGame = { ...g, theme: parsed.title };
+
         return (
           <div key={g.id} className="card overflow-hidden">
             <button
@@ -99,7 +103,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-stone-50"
             >
               <span className="font-ui min-w-0 text-sm font-semibold text-stone-900">
-                Выпуск №{g.number} — «{g.theme}»
+                Выпуск №{g.number} — «{parsed.title}»
               </span>
               {isOpen ? (
                 <ChevronUp className="h-4 w-4 shrink-0 text-stone-400" />
@@ -110,12 +114,25 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
 
             {isOpen && (
               <div className="border-t border-stone-100">
+                {parsed.imageUrl && (
+                  <div className="px-4 pt-4">
+                    <a
+                      href={parsed.imageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
+                    >
+                      <img src={parsed.imageUrl} alt={parsed.title} className="mx-auto max-h-72 w-full object-contain" />
+                    </a>
+                  </div>
+                )}
+
                 {isAdmin && (
                   <div className="px-4 pt-4">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="flex gap-2">
                         <button
-                          onClick={() => sendVia(buildResultsText(g, g.poems))}
+                          onClick={() => sendVia(buildResultsText(cleanGame, g.poems))}
                           disabled={sending || !hasPoems}
                           className="btn-secondary flex-1 text-xs"
                         >
@@ -123,7 +140,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                           Отправить пост
                         </button>
                         <button
-                          onClick={() => copyToClipboard(buildResultsText(g, g.poems))}
+                          onClick={() => copyToClipboard(buildResultsText(cleanGame, g.poems))}
                           disabled={sending || !hasPoems}
                           className="btn-secondary shrink-0 px-3"
                           aria-label="Скопировать пост"
@@ -134,7 +151,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                       </div>
                       <div className="flex gap-2">
                         <button
-                          onClick={() => sendVia(buildResultsListText(g, g.poems))}
+                          onClick={() => sendVia(buildResultsListText(cleanGame, g.poems))}
                           disabled={sending || !hasPoems}
                           className="btn-secondary flex-1 text-xs"
                         >
@@ -142,7 +159,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                           Отправить итоги
                         </button>
                         <button
-                          onClick={() => copyToClipboard(buildResultsListText(g, g.poems))}
+                          onClick={() => copyToClipboard(buildResultsListText(cleanGame, g.poems))}
                           disabled={sending || !hasPoems}
                           className="btn-secondary shrink-0 px-3"
                           aria-label="Скопировать итоги"
@@ -153,7 +170,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                       </div>
                       <div className="flex gap-2">
                         <button
-                          onClick={() => sendVia(buildAnthologyText(g, g.poems))}
+                          onClick={() => sendVia(buildAnthologyText(cleanGame, g.poems))}
                           disabled={sending || !hasPoems}
                           className="btn-secondary flex-1 text-xs"
                         >
@@ -161,7 +178,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                           Отправить сборник
                         </button>
                         <button
-                          onClick={() => copyToClipboard(buildAnthologyText(g, g.poems))}
+                          onClick={() => copyToClipboard(buildAnthologyText(cleanGame, g.poems))}
                           disabled={sending || !hasPoems}
                           className="btn-secondary shrink-0 px-3"
                           aria-label="Скопировать сборник"
@@ -184,7 +201,7 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                     <PoemCard
                       key={poem.id}
                       poem={poem}
-                      game={{ ...g, submission_deadline: g.voting_deadline, allow_disable_reviews: false }}
+                      game={{ ...cleanGame, submission_deadline: g.voting_deadline, allow_disable_reviews: false }}
                       groupId={groupId}
                       user={user}
                       reviewBannedByMe={false}
