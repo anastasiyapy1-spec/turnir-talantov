@@ -510,7 +510,27 @@ export function App() {
                 setViewedAuthor(null);
               }}
               className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-            {isAdmin && (
+                         tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              Архив
+              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
+            </button>
+            <button
+              onClick={() => {
+                setTab('collection');
+                setViewedAuthor(null);
+              }}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                tab === 'collection' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              Мой сборник
+              {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
+            </button> 
+                {isAdmin && (
               <button
                 onClick={() => {
                   setTab('manage');
