@@ -236,7 +236,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
       setCreating(false);
     }
   };
-
   const runAction = async (fn: () => Promise<void>, successMessage?: string) => {
     if (busy) return;
     setBusy(true);
@@ -308,6 +307,8 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const handleDownloadAnthology = () => {
     const text = buildAnthology();
     if (!text || !cleanCurrentGame) return;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `vypusk-${cleanCurrentGame.number}.txt`;
@@ -476,7 +477,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 </div>
               )}
             </div>
-
             <div>
               <label className="font-ui mb-1.5 block text-xs font-medium text-stone-600">Формат конкурса</label>
               <div className="grid grid-cols-2 gap-2">
@@ -543,6 +543,97 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                         key={cnt}
                         type="button"
                         onClick={() => setMaxPoemsPerAuthor(cnt)}
+                        className={`font-ui rounded-xl border py-2 text-xs font-semibold transition ${
+                          maxPoemsPerAuthor === cnt
+                            ? 'border-emerald-700 bg-emerald-800 text-white'
+                            : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                        }`}
+                      >
+                        {cnt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="font-ui mb-1 block text-xs text-stone-600">Окончание приёма работ</label>
+                    <input
+                      type="datetime-local"
+                      value={submissionDeadline}
+                      onChange={(e) => setSubmissionDeadline(e.target.value)}
+                      className="input bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-ui mb-1 block text-xs text-stone-600">Окончание голосования</label>
+                    <input
+                      type="datetime-local"
+                      value={votingDeadline}
+                      onChange={(e) => setVotingDeadline(e.target.value)}
+                      className="input bg-white text-xs"
+                    />
+                  </div>
+                </div>
+                <p className="font-ui text-[11px] text-stone-500">
+                  Если оставить даты пустыми, сработает стандартное расписание (приём до пятницы 12:00 МСК, голосование до субботы 12:00 МСК).
+                </p>
+              </div>
+            )}
+
+            <label className="font-ui flex cursor-pointer items-center gap-2.5 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm text-stone-700">
+              <input
+                type="checkbox"
+                checked={allowDisableReviews}
+                onChange={(e) => setAllowDisableReviews(e.target.checked)}
+                className="h-4 w-4 accent-emerald-800"
+              />
+              Разрешить авторам отключать рецензии на свои работы
+            </label>
+
+            <button onClick={handleCreateGame} disabled={!theme.trim() || creating || processingImg} className="btn-primary w-full">
+              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
+              Запустить выпуск №{gameNumber}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('settings')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <Settings className="h-4 w-4 text-emerald-700" />
+            Ссылка на сообщество или чат
+          </span>
+          {openSection === 'settings' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
+        </button>
+
+        {openSection === 'settings' && (
+          <div className="space-y-3 border-t border-stone-100 p-5">
+            <div>
+              <label className="font-ui mb-1 block text-xs font-medium text-stone-600">
+                Ссылка для кнопки в верхней шапке приложения
+              </label>
+              <input
+                value={chatUrl}
+                onChange={(e) => setChatUrl(e.target.value)}
+                placeholder="Вставьте ссылку на ваше сообщество или чат"
+                maxLength={500}
+                className="input"
+              />
+            </div>
+
+            <button onClick={handleSaveSettings} disabled={savingSettings} className="btn-primary w-full">
+              {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              Сохранить ссылку
+            </button>
+          </div>
+        )}
+      </div>
       {cleanCurrentGame && (
         <div className="card overflow-hidden">
           <button
@@ -696,6 +787,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           )}
         </div>
       )}
+
       <div className="card overflow-hidden">
         <button
           type="button"
@@ -758,103 +850,3 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                         className="btn-primary px-2.5 py-1 text-xs"
                       >
                         <Check className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        onClick={() => runAction(() => rejectUser(user.vk_id, groupId, row.vk_id), 'Заявка отклонена')}
-                        disabled={busy}
-                        className="btn-danger px-2.5 py-1 text-xs"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {loading ? (
-              <p className="font-ui text-xs text-stone-400">Загрузка…</p>
-            ) : (
-              <div className="space-y-2">
-                {otherUsers.map((row) => {
-                  const isMe = row.vk_id === user.vk_id;
-                  return (
-                    <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-100 px-3.5 py-2.5">
-                      <div className="min-w-0">
-                        <a
-                          href={`${VK_PROFILE_BASE}${row.vk_id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-ui flex items-center gap-1 text-sm font-medium text-stone-800 hover:underline"
-                        >
-                          <span className="truncate">{displayName(row)}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
-                        </a>
-                        <p className="font-ui text-xs text-stone-500">
-                          {roleLabel(row.role)} · {statusLabel(row.status)}
-                        </p>
-                      </div>
-                      {!isMe && (
-                        <div className="flex shrink-0 gap-1.5">
-                          {row.status !== 'approved' ? (
-                            <button
-                              onClick={() => runAction(() => approveUser(user.vk_id, groupId, row.vk_id), 'Одобрен')}
-                              disabled={busy}
-                              className="btn-secondary px-2.5 py-1 text-xs"
-                              title="Одобрить"
-                            >
-                              <UserCheck className="h-3.5 w-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => runAction(() => blockUser(user.vk_id, groupId, row.vk_id), 'Заблокирован')}
-                              disabled={busy}
-                              className="btn-danger px-2.5 py-1 text-xs"
-                              title="Заблокировать"
-                            >
-                              <Ban className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          {isAdmin && (
-                            <button
-                              onClick={() =>
-                                runAction(
-                                  () => setRole(user.vk_id, groupId, row.vk_id, row.role === 'admin' ? 'user' : 'admin'),
-                                  row.role === 'admin' ? 'Права админа сняты' : 'Назначен админом'
-                                )
-                              }
-                              disabled={busy}
-                              className="btn-secondary px-2.5 py-1 text-xs"
-                              title={row.role === 'admin' ? 'Снять права админа' : 'Сделать админом'}
-                            >
-                              {row.role === 'admin' ? <ShieldOff className="h-3.5 w-3.5" /> : <Shield className="h-3.5 w-3.5" />}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {paywallOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-4 sm:items-center" onClick={() => setPaywallOpen(false)}>
-          <div className="card w-full max-w-md p-6 text-center" onClick={(e) => e.stopPropagation()}>
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
-              <Crown className="h-6 w-6" />
-            </div>
-            <h3 className="text-lg font-semibold text-stone-900">Нужна подписка</h3>
-            <p className="font-ui mt-2 text-sm text-stone-600">{paywallMessage}</p>
-            <button onClick={() => setPaywallOpen(false)} className="btn-primary mt-5 w-full">
-              Выбрать тариф
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
