@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, ListFilter, Loader2, PlusCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, ListFilter, Loader2, LogIn, PlusCircle, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { addAppToCommunity, fetchMyAdminGroups, type VkAdminGroup } from '../lib/vk';
 
@@ -45,10 +45,20 @@ export function rememberConnectedGroup(groupId: number, name?: string) {
   }
 }
 
+function parseGroupIdInput(raw: string): number {
+  const s = raw.trim();
+  if (!s) return 0;
+  if (/^\d+$/.test(s)) return Number(s);
+  const hashMatch = s.match(/(?:group|club|vk_group_id)[=_-]?(\d+)/i);
+  if (hashMatch) return Number(hashMatch[1]);
+  const clubMatch = s.match(/vk\.(?:com|ru)\/(?:club|public)(\d+)/i);
+  if (clubMatch) return Number(clubMatch[1]);
+  return 0;
+}
 interface Props {
   isSuperAdmin: boolean;
   onConnected: (newGroupId: number) => Promise<void>;
-  onOpenExisting: (existingGroupId: number) => Promise<void>;
+  onOpenExisting: (existingGroupId: number, asAdmin: boolean) => Promise<void>;
   onOpenTestStand: () => void;
   onOpenPlatform: () => void;
   onError: (message: string) => void;
@@ -68,6 +78,7 @@ export function ConnectCommunity({
   const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
   const [savedGroups] = useState<number[]>(() => loadSavedGroups());
   const [savedNames, setSavedNames] = useState<Record<number, string>>(() => loadSavedNames());
+  const [joinRef, setJoinRef] = useState('');
 
   const handleSelectGroup = async () => {
     if (connecting) return;
@@ -109,29 +120,39 @@ export function ConnectCommunity({
     }
   };
 
-  const handleOpenGroup = async (gid: number, name?: string) => {
+  const handleOpenGroup = async (gid: number, asAdmin: boolean, name?: string) => {
     if (openingId !== null) return;
     setOpeningId(gid);
     try {
       rememberConnectedGroup(gid, name);
-      await onOpenExisting(gid);
+      await onOpenExisting(gid, asAdmin);
     } finally {
       setOpeningId(null);
     }
+  };
+
+  const handleJoinByLink = async () => {
+    const gid = parseGroupIdInput(joinRef);
+    if (gid <= 0) {
+      onError('Вставьте ссылку-приглашение или числовой ID сообщества (например, 123456789)');
+      return;
+    }
+    setJoinRef('');
+    await handleOpenGroup(gid, false);
   };
   return (
     <div className="space-y-4">
       {savedGroups.length > 0 && (
         <div className="card border-emerald-300 bg-emerald-50/40 p-5">
-          <h3 className="font-ui text-sm font-semibold text-emerald-950">Ваши подключённые сообщества</h3>
+          <h3 className="font-ui text-sm font-semibold text-emerald-950">Ваши конкурсы и сообщества</h3>
           <p className="font-ui mt-1 text-xs text-stone-600">
-            Нажмите на сообщество или класс, чтобы сразу перейти в управление конкурсом:
+            Нажмите на нужное сообщество, чтобы войти в его конкурс:
           </p>
           <div className="mt-3 space-y-2">
             {savedGroups.map((gid) => (
               <button
                 key={gid}
-                onClick={() => void handleOpenGroup(gid, savedNames[gid])}
+                onClick={() => void handleOpenGroup(gid, false, savedNames[gid])}
                 disabled={openingId !== null}
                 className="btn-primary flex w-full items-center justify-between px-4 py-2.5 text-xs"
               >
@@ -143,13 +164,40 @@ export function ConnectCommunity({
         </div>
       )}
 
+      <div className="card p-5">
+        <h3 className="font-ui text-sm font-semibold text-stone-900">Войти в конкурс как участник</h3>
+        <p className="font-ui mt-1 text-xs text-stone-500">
+          Вставьте ссылку-приглашение в игру или ID сообщества (например, <span className="font-mono">123456789</span>):
+        </p>
+        <div className="mt-3 flex gap-2">
+          <input
+            value={joinRef}
+            onChange={(e) => setJoinRef(e.target.value)}
+            placeholder="Ссылка на игру или ID сообщества…"
+            className="input flex-1 text-xs"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleJoinByLink();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => void handleJoinByLink()}
+            disabled={!joinRef.trim() || openingId !== null}
+            className="btn-primary shrink-0 px-3.5 text-xs"
+          >
+            <LogIn className="h-4 w-4" />
+            Войти
+          </button>
+        </div>
+      </div>
+
       <div className="card border-emerald-200 p-6">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white">
           <Feather className="h-6 w-6" />
         </div>
-        <h2 className="text-center text-xl font-semibold text-stone-900">Подключите своё сообщество</h2>
+        <h2 className="text-center text-xl font-semibold text-stone-900">Организовать свой конкурс</h2>
         <p className="font-ui mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-stone-500">
-          Выберите группу ВКонтакте, в которой вы являетесь администратором. Приложение добавится в меню вашего сообщества, и вы сразу сможете запустить свой первый конкурс.
+          Выберите группу ВКонтакте, в которой вы являетесь администратором. Приложение добавится в меню вашего сообщества, и вы сразу сможете запустить свой конкурс.
         </p>
 
         <div className="mt-5 space-y-2 rounded-xl bg-stone-50 p-4 text-xs text-stone-600">
@@ -192,7 +240,7 @@ export function ConnectCommunity({
                 <button
                   key={g.id}
                   type="button"
-                  onClick={() => void handleOpenGroup(g.id, g.name)}
+                  onClick={() => void handleOpenGroup(g.id, true, g.name)}
                   disabled={openingId !== null}
                   className="font-ui flex w-full items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-800 transition hover:border-emerald-400 hover:bg-emerald-50"
                 >
