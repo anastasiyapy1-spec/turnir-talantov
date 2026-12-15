@@ -138,11 +138,12 @@ export function App() {
         if (cancelled) return;
         const savedList = loadSavedGroups();
         const effectiveGroupId = ctx.groupId > 0 ? ctx.groupId : savedList.length === 1 ? savedList[0] : 0;
-        const effectiveAdmin = ctx.groupId > 0 ? ctx.isGroupAdmin : effectiveGroupId > 0 ? true : false;
-        if (ctx.groupId > 0 && ctx.isGroupAdmin) rememberConnectedGroup(ctx.groupId);
+        const effectiveAdmin = ctx.groupId > 0 ? ctx.isGroupAdmin : false;
+        if (ctx.groupId > 0) rememberConnectedGroup(ctx.groupId);
         setGroupId(effectiveGroupId);
         setIsGroupAdmin(effectiveAdmin);
         setIsVkLaunch(ctx.isVkLaunch);
+
         if (ctx.profile) {
           await registerOrLogin(ctx.profile);
           await ensureMembership(ctx.profile.vk_id, effectiveGroupId, effectiveAdmin);
