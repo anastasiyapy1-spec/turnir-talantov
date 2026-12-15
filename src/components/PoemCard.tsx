@@ -383,3 +383,21 @@ export function PoemCard({
       )}
 
       {!readOnly && (poem.is_mine || canModerate) && phase !== 'results' && (
+        <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-2.5">
+          {poem.is_mine && phase === 'submission' && (
+            <button onClick={() => onEdit(poem)} className="btn-secondary px-3 py-1.5 text-xs">
+              <PenLine className="h-3.5 w-3.5" />
+              Редактировать
+            </button>
+          )}
+          {poem.is_mine && (
+            <button onClick={handleDelete} disabled={deleting} className="btn-danger px-3 py-1.5 text-xs">
+              <Trash2 className="h-3.5 w-3.5" />
+              Удалить
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
