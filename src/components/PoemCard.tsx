@@ -6,6 +6,28 @@ import { termsFor } from '@/lib/terms';
 import { shareResult } from '@/lib/vk';
 import type { CurrentUser, Game, PersonInfo, Poem } from '@/lib/types';
 
+const MY_REVIEWS_KEY = 'turnir_my_reviews_v1';
+const VK_PROFILE_BASE = ['https://vk.com', 'id'].join('/');
+
+function loadMyReviewIds(): string[] {
+  try {
+    const raw = localStorage.getItem(MY_REVIEWS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMyReviewIds(ids: string[]) {
+  try {
+    localStorage.setItem(MY_REVIEWS_KEY, JSON.stringify(ids.slice(-200)));
+  } catch {
+    /* ignore */
+  }
+}
+
 interface Props {
   poem: Poem;
   game: Game;
@@ -37,7 +59,21 @@ const PLACE_STYLES: Record<number, { frame: string; badge: string }> = {
   },
 };
 
-export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, onChanged, onError, onSuccess, onEdit, onOpenAuthor, reviewsExpanded, readOnly = false }: Props) {
+export function PoemCard({
+  poem,
+  game,
+  groupId,
+  user,
+  reviewBannedByMe,
+  place,
+  onChanged,
+  onError,
+  onSuccess,
+  onEdit,
+  onOpenAuthor,
+  reviewsExpanded,
+  readOnly = false,
+}: Props) {
   const phase = readOnly ? 'results' : phaseOfGame(game, Date.now());
   const terms = termsFor(game.format);
   const [liking, setLiking] = useState(false);
@@ -47,11 +83,18 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
   const [reviewsOpen, setReviewsOpen] = useState(reviewsExpanded ?? false);
   const [votersOpen, setVotersOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [myReviewIds, setMyReviewIds] = useState<string[]>(() => loadMyReviewIds());
 
   const canVote = !readOnly && phase === 'voting';
   const canModerate = !readOnly && phase !== 'results';
   const reviewsAllowed = !poem.reviews_disabled;
-  const reviewsVisible = reviewsAllowed && poem.reviews.length > 0;
+
+  const visibleReviews =
+    phase === 'results' || readOnly
+      ? poem.reviews
+      : poem.reviews.filter((r) => myReviewIds.includes(r.id));
+
+  const reviewsVisible = reviewsAllowed && visibleReviews.length > 0;
   const reviewBlockedByBan = reviewBannedByMe && !poem.is_mine;
   const showReviewForm = canVote && reviewsAllowed;
   const showVoters = (phase === 'results' || readOnly) && poem.liked_by.length > 0;
@@ -88,9 +131,15 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
     if (!showReviewForm || reviewBlockedByBan || !reviewBody.trim() || sendingReview) return;
     setSendingReview(true);
     try {
-      await addReview(user.vk_id, groupId, poem.id, reviewBody.trim());
+      const createdId = await addReview(user.vk_id, groupId, poem.id, reviewBody.trim());
+      if (typeof createdId === 'string' && createdId) {
+        const nextIds = [...myReviewIds, createdId];
+        setMyReviewIds(nextIds);
+        saveMyReviewIds(nextIds);
+      }
       setReviewBody('');
       setReviewsOpen(true);
+      if (onSuccess) onSuccess('Рецензия отправлена (до подведения итогов видна только вам)');
       onChanged();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка');
@@ -104,8 +153,8 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
     setSharing(true);
     try {
       const result = await shareResult(buildShareText(place, poem, game.number, game.format));
-      if (result === 'copied') {
-        if (onSuccess) onSuccess('Текст скопирован — вставьте его в запись ВКонтакте');
+      if (result === 'copied' && onSuccess) {
+        onSuccess('Текст скопирован — вставьте его в запись ВКонтакте');
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка');
@@ -113,7 +162,6 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
       setSharing(false);
     }
   };
-
   return (
     <article id={`poem-card-${poem.id}`} className={`card animate-fade-up overflow-hidden transition ${placeStyle ? placeStyle.frame : ''}`}>
       <div className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
@@ -164,7 +212,7 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
           )}
           <div className="min-w-0">
             <a
-              href={`https://vk.com{poem.author.vk_id}`}
+              href={`${VK_PROFILE_BASE}${poem.author.vk_id}`}
               target="_blank"
               rel="noreferrer"
               onClick={(e) => {
@@ -184,41 +232,50 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
 
       {(canVote || phase === 'results' || readOnly) && (
         <div className="border-t border-stone-100 px-5 py-3">
-          <button
-            onClick={handleLike}
-            disabled={!canVote || liking}
-            className={`font-ui inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
-              poem.liked_by_me && canVote
-                ? 'bg-rose-600 text-white hover:bg-rose-700'
-                : canVote
-                  ? 'border border-stone-300 bg-white text-stone-700 hover:border-rose-300 hover:text-rose-600'
-                  : 'cursor-default border border-stone-200 bg-stone-50 text-stone-600'
-            }`}
-          >
-            <Heart className={`h-4 w-4 ${poem.liked_by_me ? 'fill-current' : ''}`} />
-            {canVote
-              ? poem.liked_by_me
-                ? 'Ваш голос'
-                : 'Голосовать'
-              : poem.likes_count}
-          </button>
-
-          {showVoters && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setVotersOpen(!votersOpen)}
-              className="font-ui ml-1 inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-600 transition hover:border-emerald-300 hover:text-emerald-800"
+              onClick={handleLike}
+              disabled={!canVote || liking}
+              className={`font-ui inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                poem.liked_by_me && canVote
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                  : canVote
+                    ? 'border border-stone-300 bg-white text-stone-700 hover:border-rose-300 hover:text-rose-600'
+                    : 'cursor-default border border-stone-200 bg-stone-50 text-stone-600'
+              }`}
             >
-              <Users className="h-3.5 w-3.5" />
-              Кто проголосовал
+              <Heart className={`h-4 w-4 ${poem.liked_by_me ? 'fill-current' : ''}`} />
+              {canVote ? (poem.liked_by_me ? 'Ваш голос' : 'Голосовать') : poem.likes_count}
             </button>
-          )}
+
+            {showVoters && (
+              <button
+                onClick={() => setVotersOpen(!votersOpen)}
+                className="font-ui inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-600 transition hover:border-emerald-300 hover:text-emerald-800"
+              >
+                <Users className="h-3.5 w-3.5" />
+                Кто проголосовал
+              </button>
+            )}
+
+            {canShare && (
+              <button
+                onClick={handleShare}
+                disabled={sharing}
+                className="font-ui ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-900 disabled:opacity-50"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                {sharing ? 'Публикуем…' : 'Поделиться результатом'}
+              </button>
+            )}
+          </div>
 
           {votersOpen && showVoters && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               {poem.liked_by.map((liker) => (
                 <a
                   key={liker.vk_id}
-                  href={`https://vk.com{liker.vk_id}`}
+                  href={`${VK_PROFILE_BASE}${liker.vk_id}`}
                   target="_blank"
                   rel="noreferrer"
                   title={[liker.first_name, liker.last_name].filter(Boolean).join(' ')}
@@ -238,16 +295,6 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
               ))}
             </div>
           )}
-          {canShare && (
-            <button
-              onClick={handleShare}
-              disabled={sharing}
-              className="font-ui ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-900 disabled:opacity-50"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              {sharing ? 'Публикуем…' : 'Поделиться результатом'}
-            </button>
-          )}
         </div>
       )}
 
@@ -257,7 +304,7 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
             <input
               value={reviewBody}
               onChange={(e) => setReviewBody(e.target.value)}
-              placeholder="Анонимная рецензия…"
+              placeholder="Анонимная рецензия (до итогов видна только вам)…"
               maxLength={1000}
               disabled={reviewBlockedByBan}
               className="input flex-1"
@@ -284,27 +331,27 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
         </div>
       )}
 
-      {(reviewsVisible || showReviewForm) && (
+      {reviewsVisible && (
         <div className="border-t border-stone-100">
-          {reviewsVisible && (
-            <button
-              onClick={() => setReviewsOpen(!reviewsOpen)}
-              className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
-            >
-              <span className="flex items-center gap-1.5">
-                <Shield className="h-3.5 w-3.5 text-stone-400" />
-                Рецензии ({poem.reviews.length})
-              </span>
-              {reviewsOpen ? (
-                <ChevronUp className="h-4 w-4 text-stone-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-stone-400" />
-              )}
-            </button>
-          )}
-          {reviewsOpen && reviewsVisible && (
+          <button
+            onClick={() => setReviewsOpen(!reviewsOpen)}
+            className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
+          >
+            <span className="flex items-center gap-1.5">
+              <Shield className="h-3.5 w-3.5 text-stone-400" />
+              {phase === 'voting'
+                ? `Ваши рецензии (${visibleReviews.length}) — видны только вам до итогов`
+                : `Рецензии (${visibleReviews.length})`}
+            </span>
+            {reviewsOpen ? (
+              <ChevronUp className="h-4 w-4 text-stone-400" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-stone-400" />
+            )}
+          </button>
+          {reviewsOpen && (
             <div className="space-y-2 bg-stone-50/60 px-5 pb-3">
-              {poem.reviews.map((review) => (
+              {visibleReviews.map((review) => (
                 <div key={review.id} className="rounded-xl bg-white px-3.5 py-2.5">
                   <p className="text-sm leading-relaxed text-stone-700">{review.body}</p>
                   <div className="mt-1.5 flex items-center justify-between">
@@ -336,21 +383,3 @@ export function PoemCard({ poem, game, groupId, user, reviewBannedByMe, place, o
       )}
 
       {!readOnly && (poem.is_mine || canModerate) && phase !== 'results' && (
-        <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-2.5">
-          {poem.is_mine && phase === 'submission' && (
-            <button onClick={() => onEdit(poem)} className="btn-secondary px-3 py-1.5 text-xs">
-              <PenLine className="h-3.5 w-3.5" />
-              Редактировать
-            </button>
-          )}
-          {poem.is_mine && (
-            <button onClick={handleDelete} disabled={deleting} className="btn-danger px-3 py-1.5 text-xs">
-              <Trash2 className="h-3.5 w-3.5" />
-              Удалить
-            </button>
-          )}
-        </div>
-      )}
-    </article>
-  );
-}
