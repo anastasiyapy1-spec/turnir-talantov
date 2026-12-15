@@ -8,11 +8,13 @@ import {
   Feather,
   Lock,
   LogOut,
+  Moon,
   Plus,
   RefreshCw,
   Settings,
   ShieldCheck,
   Sparkles,
+  Sun,
   Trophy,
   UserX,
 } from 'lucide-react';
@@ -38,9 +40,19 @@ import { getVkLaunchContext } from './lib/vk';
 
 const USER_STORAGE_KEY = 'poetry_contest_user_v1';
 const LAST_GAME_KEY = 'poetry_contest_last_game_id';
+const THEME_STORAGE_KEY = 'turnir_theme_v1';
 const SUPER_ADMIN_VK_ID = '18912302';
 
 type Tab = 'game' | 'archive' | 'collection' | 'manage' | 'platform';
+type ThemeMode = 'light' | 'dark';
+
+function loadSavedTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 function loadSavedUser(): CurrentUser | null {
   try {
@@ -88,6 +100,23 @@ export function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [setupSkipped, setSetupSkipped] = useState(false);
   const [testStandEntered, setTestStandEntered] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme());
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const notifyError = useCallback((text: string) => setToast({ kind: 'error', text }), []);
   const notifySuccess = useCallback((text: string) => setToast({ kind: 'success', text }), []);
@@ -154,12 +183,12 @@ export function App() {
   const prevPhaseRef = useRef<string | null>(null);
   useEffect(() => {
     if (!user || vkChecking || !state || state.me_status !== 'approved') return;
-    if (editingPoem || submitOpen || tab === 'manage' || tab === 'collection' || tab === 'platform') return;
+    if (editingPoem || submitOpen || tab !== 'game' || viewedAuthor) return;
     const id = window.setInterval(() => {
       if (!document.hidden) void refresh();
-    }, 20000);
+    }, 25000);
     return () => window.clearInterval(id);
-  }, [user, vkChecking, state, refresh, editingPoem, submitOpen, tab]);
+  }, [user, vkChecking, state, refresh, editingPoem, submitOpen, tab, viewedAuthor]);
 
   const livePhase = useMemo(() => {
     if (!state || !state.game) return 'no_game' as const;
@@ -191,6 +220,11 @@ export function App() {
     if (livePhase !== 'results') return list;
     return [...list].sort((a, b) => b.likes_count - a.likes_count || a.number - b.number);
   }, [state, livePhase]);
+
+  const currentGameInfo = useMemo(
+    () => (state?.game ? { number: state.game.number, theme: state.game.theme } : null),
+    [state?.game?.number, state?.game?.theme]
+  );
 
   useEffect(() => {
     if (!state || !state.game) return;
@@ -269,7 +303,7 @@ export function App() {
                 id="vk-id"
                 value={vkInput}
                 onChange={(e) => setVkInput(e.target.value)}
-                placeholder="Например: 123456789 или https://vk.com"
+                placeholder="Например: 123456789"
                 className="input"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void handleManualLogin();
@@ -325,9 +359,18 @@ export function App() {
     ? /^https?:\/\//i.test(rawChatUrl)
       ? rawChatUrl
       : `https://${rawChatUrl}`
-    : groupId > 0
-      ? `https://vk.com{groupId}`
-      : '';
+    : '';
+
+  const handleCommunityButtonClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!headerChatHref) {
+      e.preventDefault();
+      notifyError(
+        isAdmin
+          ? 'Ссылка на сообщество или чат не указана. Заполните её во вкладке «Управление» → «Настройки сообщества».'
+          : 'Организатор ещё не указал ссылку на сообщество или чат в настройках.'
+      );
+    }
+  };
 
   const renderClubLockedCard = (featureTitle: string, description: string) => (
     <div className="card p-7 text-center">
@@ -362,11 +405,12 @@ export function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="block truncate text-base font-semibold text-stone-900">Турнир талантов</span>
-                {headerChatHref && (
+                {groupId > 0 && (
                   <a
-                    href={headerChatHref}
-                    target="_blank"
-                    rel="noreferrer"
+                    href={headerChatHref || '#'}
+                    target={headerChatHref ? '_blank' : undefined}
+                    rel={headerChatHref ? 'noreferrer' : undefined}
+                    onClick={handleCommunityButtonClick}
                     aria-label="Перейти в сообщество"
                     title="Перейти в сообщество"
                     className="font-ui inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
@@ -463,7 +507,7 @@ export function App() {
               Мой сборник
               {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
             </button>
-                       {isAdmin && (
+            {isAdmin && (
               <button
                 onClick={() => {
                   setTab('manage');
@@ -504,7 +548,26 @@ export function App() {
         )}
       </header>
 
-            <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+      <main className="mx-auto max-w-2xl space-y-5 px-4 pt-4">
+        <div className="flex justify-end">
+          <button
+            onClick={toggleTheme}
+            className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition hover:bg-stone-100"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+                Светлая тема
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-stone-500" />
+                Тёмная тема
+              </>
+            )}
+          </button>
+        </div>
+
         {!state ? (
           <div className="card p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
@@ -611,7 +674,7 @@ export function App() {
               groupId={groupId}
               format={activeFormat}
               author={user}
-              currentGame={state.game ? { number: state.game.number, theme: state.game.theme } : null}
+              currentGame={currentGameInfo}
               currentPoems={poemsList}
               isSelf={true}
               onBack={() => setTab('game')}
@@ -631,7 +694,7 @@ export function App() {
               groupId={groupId}
               format={activeFormat}
               author={viewedAuthor}
-              currentGame={state.game ? { number: state.game.number, theme: state.game.theme } : null}
+              currentGame={currentGameInfo}
               currentPoems={poemsList}
               isSelf={viewedAuthor.vk_id === user.vk_id}
               onBack={() => setViewedAuthor(null)}
