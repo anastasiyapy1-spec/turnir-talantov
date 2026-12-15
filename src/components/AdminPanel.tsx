@@ -10,6 +10,7 @@ import {
   Download,
   ExternalLink,
   Heart,
+  ImagePlus,
   Loader2,
   MessageSquarePlus,
   Send,
@@ -17,12 +18,13 @@ import {
   Share2,
   Shield,
   ShieldOff,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   adminAddPoem,
   adminAddReviewAs,
@@ -41,12 +43,14 @@ import {
 import type { SubscriptionState } from '@/lib/api';
 import { FORMAT_OPTIONS, termsFor } from '@/lib/terms';
 import { buildAnthologyText, buildInvitationText, buildResultsListText, buildResultsText } from '@/lib/texts';
+import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
 import { displayName, roleLabel, statusLabel } from '@/lib/types';
 import type { AccessMode, AdminUserRow, ContestFormat, CurrentUser, Game, Phase, Poem } from '@/lib/types';
 import { sendText, shareResult, shareToChat } from '@/lib/vk';
 import { SubscriptionBlock } from './SubscriptionBlock';
 
-const APP_BASE_URL = 'https://vk.ru';
+const APP_BASE_URL = ['https://vk.ru', 'app54945253'].join('/');
+const VK_PROFILE_BASE = ['https://vk.com', 'id'].join('/');
 
 interface Props {
   user: CurrentUser;
@@ -77,15 +81,17 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallMessage, setPaywallMessage] = useState('');
 
-  // Настройки сообщества (ссылка на группу/чат)
   const [format, setFormat] = useState<ContestFormat>('poetry');
   const [accessMode, setAccessMode] = useState<AccessMode>('closed');
   const [chatUrl, setChatUrl] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Форма создания нового выпуска
   const [gameNumber, setGameNumber] = useState(() => (currentGame ? currentGame.number + 1 : 1));
   const [theme, setTheme] = useState('');
+  const [themeImageData, setThemeImageData] = useState('');
+  const [processingImg, setProcessingImg] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [gameFormat, setGameFormat] = useState<ContestFormat>('poetry');
   const [gameAccessMode, setGameAccessMode] = useState<AccessMode>('closed');
   const [allowDisableReviews, setAllowDisableReviews] = useState(true);
@@ -108,6 +114,10 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const toggleSection = (key: Exclude<AdminSection, null>) => {
     setOpenSection((prev) => (prev === key ? null : key));
   };
+
+  const cleanCurrentGame = currentGame
+    ? { ...currentGame, theme: parseGameTheme(currentGame.theme).title }
+    : null;
 
   useEffect(() => {
     if (currentGame) setGameNumber(currentGame.number + 1);
@@ -170,18 +180,34 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProcessingImg(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setThemeImageData(compressed);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось прикрепить картинку');
+    } finally {
+      setProcessingImg(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const handleCreateGame = async () => {
-    if (!theme.trim() || creating) return;
+    if (!theme.trim() || creating || processingImg) return;
     setCreating(true);
     try {
       const subIso = isFestival && submissionDeadline ? new Date(submissionDeadline).toISOString() : null;
       const voteIso = isFestival && votingDeadline ? new Date(votingDeadline).toISOString() : null;
+      const fullTheme = encodeGameTheme(theme, themeImageData);
 
       await createGame(
         user.vk_id,
         groupId,
         gameNumber,
-        theme.trim(),
+        fullTheme,
         allowDisableReviews,
         gameFormat,
         gameAccessMode,
@@ -192,6 +218,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
       setFormat(gameFormat);
       setAccessMode(gameAccessMode);
       setTheme('');
+      setThemeImageData('');
       setSubmissionDeadline('');
       setVotingDeadline('');
       onSuccess(`Выпуск №${gameNumber} создан`);
@@ -252,8 +279,8 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   };
 
   const buildAnthology = () => {
-    if (!currentGame) return '';
-    return buildAnthologyText(currentGame, poems);
+    if (!cleanCurrentGame) return '';
+    return buildAnthologyText(cleanCurrentGame, poems);
   };
 
   const handleCopyAnthology = async () => {
@@ -280,20 +307,18 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
   const handleDownloadAnthology = () => {
     const text = buildAnthology();
-    if (!text || !currentGame) return;
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+    if (!text || !cleanCurrentGame) return;
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vypusk-${currentGame.number}.txt`;
+    a.download = `vypusk-${cleanCurrentGame.number}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const handlePostResultsWall = async () => {
-    if (!currentGame) return;
+    if (!cleanCurrentGame) return;
     try {
-      const result = await shareResult(buildResultsText(currentGame, poems));
+      const result = await shareResult(buildResultsText(cleanCurrentGame, poems));
       if (result === 'copied') onSuccess('Текст итогов скопирован — вставьте его в запись');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Не удалось опубликовать');
@@ -301,9 +326,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   };
 
   const handleCopyResultsList = async () => {
-    if (!currentGame) return;
+    if (!cleanCurrentGame) return;
     try {
-      await navigator.clipboard.writeText(buildResultsListText(currentGame, poems));
+      await navigator.clipboard.writeText(buildResultsListText(cleanCurrentGame, poems));
       onSuccess('Список итогов скопирован');
     } catch {
       onError('Не удалось скопировать');
@@ -313,8 +338,8 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const appShareLink = groupId > 0 ? `${APP_BASE_URL}?vk_group_id=${groupId}` : APP_BASE_URL;
 
   const handleSendInvite = async () => {
-    if (!currentGame) return;
-    const text = buildInvitationText(currentGame, appShareLink);
+    if (!cleanCurrentGame) return;
+    const text = buildInvitationText(cleanCurrentGame, appShareLink);
     try {
       const result = await shareToChat(text, appShareLink);
       onSuccess(result === 'shared' ? 'Приглашение отправлено' : 'Приглашение скопировано — отправьте в беседу');
@@ -324,9 +349,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   };
 
   const handleCopyInvite = async () => {
-    if (!currentGame) return;
+    if (!cleanCurrentGame) return;
     try {
-      await navigator.clipboard.writeText(`${buildInvitationText(currentGame, appShareLink)}\n${appShareLink}`);
+      await navigator.clipboard.writeText(`${buildInvitationText(cleanCurrentGame, appShareLink)}\n${appShareLink}`);
       onSuccess('Приглашение скопировано');
     } catch {
       onError('Не удалось скопировать');
@@ -346,6 +371,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     }
     return subscription.can_create_game ? 'Пробный (1 выпуск)' : 'Пробный исчерпан';
   })();
+
   return (
     <div className="space-y-4">
       <SubscriptionBlock
@@ -399,10 +425,56 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   value={theme}
                   onChange={(e) => setTheme(e.target.value)}
                   placeholder="Например: Осенний ветер"
-                  maxLength={200}
+                  maxLength={140}
                   className="input"
                 />
               </div>
+            </div>
+
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handleFileChange(e)}
+                className="hidden"
+              />
+              {!themeImageData ? (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={processingImg}
+                  className="btn-secondary w-full justify-center text-xs"
+                >
+                  {processingImg ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4 text-emerald-700" />}
+                  {processingImg ? 'Обрабатываем картинку…' : 'Прикрепить картинку к теме (необязательно)'}
+                </button>
+              ) : (
+                <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                  <img
+                    src={themeImageData}
+                    alt="Картинка к теме выпуска"
+                    className="mx-auto max-h-52 rounded-lg object-contain"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="btn-secondary flex-1 py-1.5 text-xs"
+                    >
+                      Заменить картинку
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setThemeImageData('')}
+                      className="btn-danger px-3 py-1.5 text-xs"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Убрать
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -471,98 +543,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                         key={cnt}
                         type="button"
                         onClick={() => setMaxPoemsPerAuthor(cnt)}
-                        className={`font-ui rounded-xl border py-2 text-xs font-semibold transition ${
-                          maxPoemsPerAuthor === cnt
-                            ? 'border-emerald-700 bg-emerald-800 text-white'
-                            : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                        }`}
-                      >
-                        {cnt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div>
-                    <label className="font-ui mb-1 block text-xs text-stone-600">Окончание приёма работ</label>
-                    <input
-                      type="datetime-local"
-                      value={submissionDeadline}
-                      onChange={(e) => setSubmissionDeadline(e.target.value)}
-                      className="input bg-white text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-ui mb-1 block text-xs text-stone-600">Окончание голосования</label>
-                    <input
-                      type="datetime-local"
-                      value={votingDeadline}
-                      onChange={(e) => setVotingDeadline(e.target.value)}
-                      className="input bg-white text-xs"
-                    />
-                  </div>
-                </div>
-                <p className="font-ui text-[11px] text-stone-500">
-                  Если оставить даты пустыми, сработает стандартное расписание (приём до пятницы 12:00 МСК, голосование до субботы 12:00 МСК).
-                </p>
-              </div>
-            )}
-
-            <label className="font-ui flex cursor-pointer items-center gap-2.5 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm text-stone-700">
-              <input
-                type="checkbox"
-                checked={allowDisableReviews}
-                onChange={(e) => setAllowDisableReviews(e.target.checked)}
-                className="h-4 w-4 accent-emerald-800"
-              />
-              Разрешить авторам отключать рецензии на свои работы
-            </label>
-
-            <button onClick={handleCreateGame} disabled={!theme.trim() || creating} className="btn-primary w-full">
-              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
-              Запустить выпуск №{gameNumber}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="card overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('settings')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
-        >
-          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-            <Settings className="h-4 w-4 text-emerald-700" />
-            Ссылка на сообщество или чат
-          </span>
-          {openSection === 'settings' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
-        </button>
-
-        {openSection === 'settings' && (
-          <div className="space-y-3 border-t border-stone-100 p-5">
-            <div>
-              <label className="font-ui mb-1 block text-xs font-medium text-stone-600">
-                Ссылка для кнопки в верхней шапке приложения
-              </label>
-              <input
-                value={chatUrl}
-                onChange={(e) => setChatUrl(e.target.value)}
-                placeholder="https://vk.com... или https://vk.me..."
-                maxLength={500}
-                className="input"
-              />
-            </div>
-
-            <button onClick={handleSaveSettings} disabled={savingSettings} className="btn-primary w-full">
-              {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              Сохранить ссылку
-            </button>
-          </div>
-        )}
-      </div>
-      {currentGame && (
+      {cleanCurrentGame && (
         <div className="card overflow-hidden">
           <button
             type="button"
@@ -571,7 +552,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           >
             <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
               <BookOpen className="h-4 w-4 text-emerald-700" />
-              Инструменты выпуска №{currentGame.number}
+              Инструменты выпуска №{cleanCurrentGame.number}
             </span>
             {openSection === 'tools' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
           </button>
@@ -636,7 +617,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   <input
                     value={addAuthorRef}
                     onChange={(e) => setAddAuthorRef(e.target.value)}
-                    placeholder="VK ID или ссылка https://vk.com"
+                    placeholder="VK ID или ссылка на профиль"
                     className="input"
                   />
                   <input
@@ -715,7 +696,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           )}
         </div>
       )}
-
       <div className="card overflow-hidden">
         <button
           type="button"
@@ -740,7 +720,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               <input
                 value={approveRef}
                 onChange={(e) => setApproveRef(e.target.value)}
-                placeholder="Одобрить по VK ID или https://vk.com"
+                placeholder="Одобрить по VK ID или ссылке"
                 className="input flex-1"
               />
               <button
@@ -763,7 +743,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 {pendingUsers.map((row) => (
                   <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/70 px-3.5 py-2.5">
                     <a
-                      href={`https://vk.com{row.vk_id}`}
+                      href={`${VK_PROFILE_BASE}${row.vk_id}`}
                       target="_blank"
                       rel="noreferrer"
                       className="font-ui flex min-w-0 items-center gap-1.5 text-sm font-medium text-stone-800 hover:underline"
@@ -779,7 +759,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                       >
                         <Check className="h-3.5 w-3.5" />
                       </button>
-                                           <button
+                      <button
                         onClick={() => runAction(() => rejectUser(user.vk_id, groupId, row.vk_id), 'Заявка отклонена')}
                         disabled={busy}
                         className="btn-danger px-2.5 py-1 text-xs"
@@ -802,7 +782,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                     <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-100 px-3.5 py-2.5">
                       <div className="min-w-0">
                         <a
-                          href={`https://vk.com{row.vk_id}`}
+                          href={`${VK_PROFILE_BASE}${row.vk_id}`}
                           target="_blank"
                           rel="noreferrer"
                           className="font-ui flex items-center gap-1 text-sm font-medium text-stone-800 hover:underline"
@@ -878,4 +858,3 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     </div>
   );
 }
-
