@@ -14,14 +14,16 @@ export async function initVkBridge(): Promise<boolean> {
   }
 }
 
-export function extractGroupIdFromHash(): number {
+export function parseGroupIdFromFragment(rawFragment: string | null | undefined): number {
+  if (!rawFragment) return 0;
   try {
-    const hash = window.location.hash.replace(/^#/, '');
-    if (!hash) return 0;
-    const params = new URLSearchParams(hash);
-    const raw = params.get('group') || params.get('vk_group_id') || params.get('club');
-    if (raw && /^\d+$/.test(raw)) return Number(raw);
-    const match = hash.match(/(?:group|club)[=_-]?(\d+)/i);
+    const cleaned = decodeURIComponent(rawFragment).replace(/^[#?]+/, '').trim();
+    if (!cleaned) return 0;
+    if (/^\d+$/.test(cleaned)) return Number(cleaned);
+    const params = new URLSearchParams(cleaned);
+    const paramVal = params.get('group') || params.get('vk_group_id') || params.get('club');
+    if (paramVal && /^\d+$/.test(paramVal)) return Number(paramVal);
+    const match = cleaned.match(/(?:group|club|vk_group_id)[=_-]?(\d+)/i);
     if (match) return Number(match[1]);
   } catch {
     /* ignore */
@@ -41,19 +43,46 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   const params = new URLSearchParams(window.location.search);
   const vkGroupIdParam = params.get('vk_group_id');
   const vkGroupRole = params.get('vk_viewer_group_role');
-  const hashGroupId = extractGroupIdFromHash();
 
-  const urlGroupId = vkGroupIdParam && /^\d+$/.test(vkGroupIdParam) ? Number(vkGroupIdParam) : 0;
-  const groupId = urlGroupId > 0 ? urlGroupId : hashGroupId;
-  const isGroupAdmin = urlGroupId > 0 && (vkGroupRole === 'admin' || vkGroupRole === 'editor');
-  const hasExplicitGroup = urlGroupId > 0 || hashGroupId > 0;
+  let urlGroupId = vkGroupIdParam && /^\d+$/.test(vkGroupIdParam) ? Number(vkGroupIdParam) : 0;
+  let hashGroupId =
+    parseGroupIdFromFragment(window.location.hash) ||
+    parseGroupIdFromFragment(params.get('vk_hash'));
 
   const isVkLaunch = params.has('vk_user_id') || params.has('vk_app_id');
+
+  if (isVkLaunch) {
+    await initVkBridge();
+    try {
+      const launchParams = await (bridge.send as (m: string) => Promise<Record<string, unknown>>)(
+        'VKWebAppGetLaunchParams'
+      );
+      if (launchParams) {
+        if (!urlGroupId && launchParams.vk_group_id) {
+          const gid = Number(launchParams.vk_group_id);
+          if (gid > 0) urlGroupId = gid;
+        }
+        if (!hashGroupId && typeof launchParams.vk_hash === 'string') {
+          hashGroupId = parseGroupIdFromFragment(launchParams.vk_hash);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const groupId = hashGroupId > 0 ? hashGroupId : urlGroupId;
+  const isGroupAdmin =
+    hashGroupId > 0
+      ? urlGroupId === hashGroupId && (vkGroupRole === 'admin' || vkGroupRole === 'editor')
+      : urlGroupId > 0 && (vkGroupRole === 'admin' || vkGroupRole === 'editor');
+  const hasExplicitGroup = groupId > 0;
+
   if (!isVkLaunch) {
     return { profile: null, groupId, isGroupAdmin, isVkLaunch: false, hasExplicitGroup };
   }
+
   try {
-    await initVkBridge();
     const info = await bridge.send('VKWebAppGetUserInfo');
     return {
       profile: {
@@ -80,6 +109,20 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
     }
     return { profile: null, groupId, isGroupAdmin, isVkLaunch: true, hasExplicitGroup };
   }
+}
+
+export function subscribeToFragmentGroup(onGroupChange: (newGroupId: number) => void): () => void {
+  const handler = (event: { detail?: { type?: string; data?: Record<string, unknown> } }) => {
+    if (event?.detail?.type === 'VKWebAppChangeFragment') {
+      const loc = typeof event.detail.data?.location === 'string' ? event.detail.data.location : '';
+      const gid = parseGroupIdFromFragment(loc);
+      if (gid > 0) onGroupChange(gid);
+    }
+  };
+  bridge.subscribe(handler as never);
+  return () => {
+    bridge.unsubscribe(handler as never);
+  };
 }
 
 export async function addAppToCommunity(): Promise<number> {
