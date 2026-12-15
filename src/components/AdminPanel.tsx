@@ -336,7 +336,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     }
   };
 
-  const appShareLink = groupId > 0 ? `${APP_BASE_URL}?vk_group_id=${groupId}` : APP_BASE_URL;
+    const appShareLink = groupId > 0 ? `${APP_BASE_URL}#group=${groupId}` : APP_BASE_URL;
 
   const handleSendInvite = async () => {
     if (!cleanCurrentGame) return;
