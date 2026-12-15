@@ -215,7 +215,7 @@ export function App() {
 
   const handleInviteMainScreen = async () => {
     if (!cleanGame) return;
-    const shareLink = groupId > 0 ? `${APP_SHARE_BASE}?vk_group_id=${groupId}` : APP_SHARE_BASE;
+    const shareLink = groupId > 0 ? `${APP_SHARE_BASE}#group=${groupId}` : APP_SHARE_BASE;
     const text = buildInvitationText(cleanGame, shareLink);
     try {
       const result = await shareToChat(text, shareLink);
@@ -224,7 +224,6 @@ export function App() {
       notifyError(err instanceof Error ? err.message : 'Не удалось отправить приглашение');
     }
   };
-
   const winners = useMemo(() => {
     if (!state || livePhase !== 'results') return [];
     return computeWinners(state.poems);
@@ -415,7 +414,6 @@ export function App() {
       )}
     </div>
   );
-
   return (
     <div className="min-h-screen bg-stone-50 pb-12">
       <Toast message={toast} onClose={() => setToast(null)} />
@@ -452,7 +450,7 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            {(groupId > 0 || testStandEntered) && (isAdmin || isSuperAdmin) && (
+            {(groupId > 0 || testStandEntered) && (
               <button
                 onClick={() => {
                   setGroupId(0);
@@ -462,7 +460,7 @@ export function App() {
                   setEditingPoem(null);
                   setSubmitOpen(false);
                 }}
-                title="Переключить или добавить сообщество"
+                title="Переключить конкурс или сообщество"
                 className="font-ui inline-flex items-center gap-1 rounded-xl border border-stone-200 px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5 text-emerald-700" />
@@ -511,7 +509,7 @@ export function App() {
                 setViewedAuthor(null);
               }}
               className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
-                         tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+                tab === 'archive' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
               <Archive className="h-3.5 w-3.5" />
@@ -530,8 +528,8 @@ export function App() {
               <BookMarked className="h-3.5 w-3.5" />
               Мой сборник
               {collectionAndArchiveLocked && <Lock className="h-3 w-3 opacity-70" />}
-            </button> 
-                {isAdmin && (
+            </button>
+            {isAdmin && (
               <button
                 onClick={() => {
                   setTab('manage');
@@ -571,7 +569,6 @@ export function App() {
           </nav>
         )}
       </header>
-
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-4">
         <div className="flex justify-end">
           <button
@@ -609,10 +606,10 @@ export function App() {
               setState(next);
               notifySuccess(`Сообщество club${newGroupId} подключено!`);
             }}
-            onOpenExisting={async (existingGroupId) => {
-              await ensureMembership(user.vk_id, existingGroupId, true);
+            onOpenExisting={async (existingGroupId, asAdmin) => {
+              await ensureMembership(user.vk_id, existingGroupId, asAdmin);
               setGroupId(existingGroupId);
-              setIsGroupAdmin(true);
+              setIsGroupAdmin(asAdmin);
               setSetupSkipped(false);
               setTab('game');
               const next = await getAppState(user.vk_id, existingGroupId);
@@ -815,111 +812,3 @@ export function App() {
                   </button>
                 </div>
               )}
-            </section>
-
-            {livePhase === 'submission' && !editingPoem && (
-              submitOpen ? (
-                <SubmitPoemForm
-                  vkId={user.vk_id}
-                  groupId={groupId}
-                  format={activeFormat}
-                  myCount={myPoems.length}
-                  maxPerAuthor={maxPerAuthor}
-                  allowDisableReviews={cleanGame.allow_disable_reviews}
-                  defaultReviewsDisabled={state.default_reviews_disabled}
-                  onSubmitted={() => {
-                    setSubmitOpen(false);
-                    notifySuccess(terms.submittedToast);
-                    void refresh();
-                  }}
-                  onError={notifyError}
-                  onCancelEdit={() => setSubmitOpen(false)}
-                />
-              ) : myPoems.length < maxPerAuthor ? (
-                <button
-                  type="button"
-                  onClick={() => setSubmitOpen(true)}
-                  className="btn-primary w-full justify-center py-3 text-sm"
-                >
-                  <Plus className="h-4 w-4" />
-                  {terms.submitButton}
-                </button>
-              ) : null
-            )}
-
-            {livePhase === 'submission' && editingPoem && (
-              <SubmitPoemForm
-                vkId={user.vk_id}
-                groupId={groupId}
-                format={activeFormat}
-                myCount={myPoems.length}
-                maxPerAuthor={maxPerAuthor}
-                allowDisableReviews={cleanGame.allow_disable_reviews}
-                defaultReviewsDisabled={state.default_reviews_disabled}
-                editing={{
-                  poemId: editingPoem.id,
-                  title: editingPoem.title,
-                  body: editingPoem.body,
-                  reviewsDisabled: editingPoem.reviews_disabled,
-                }}
-                onSubmitted={() => {
-                  setEditingPoem(null);
-                  notifySuccess('Изменения сохранены');
-                  void refresh();
-                }}
-                onError={notifyError}
-                onCancelEdit={() => setEditingPoem(null)}
-              />
-            )}
-
-            {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
-
-            {livePhase === 'voting' && (
-              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
-              </div>
-            )}
-
-            <section className="space-y-4">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="font-ui text-sm font-semibold text-stone-700">
-                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
-                </h2>
-                <span className="font-ui text-xs text-stone-500">
-                  {state.poems.length} {plural(state.poems.length, terms.workCount[0], terms.workCount[1], terms.workCount[2])}
-                </span>
-              </div>
-
-              {orderedPoems.length === 0 ? (
-                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
-              ) : (
-                orderedPoems.map((poem) => (
-                  <PoemCard
-                    key={poem.id}
-                    poem={poem}
-                    game={cleanGame}
-                    groupId={groupId}
-                    user={user}
-                    reviewBannedByMe={reviewBannedByMe}
-                    place={winnerPlaceByPoemId.get(poem.id)}
-                    onChanged={() => void refresh()}
-                    onError={notifyError}
-                    onSuccess={notifySuccess}
-                    onEdit={(p) => {
-                      setEditingPoem(p);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onOpenAuthor={setViewedAuthor}
-                  />
-                ))
-              )}
-            </section>
-          </>
-        )}
-      </main>
-    </div>
-  );
-}
-
-export default App;
