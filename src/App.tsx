@@ -39,7 +39,7 @@ import { buildInvitationText } from './lib/texts';
 import { parseGameTheme } from './lib/themeImage';
 import { displayName, plural } from './lib/types';
 import type { AppState, CurrentUser, PersonInfo, Poem } from './lib/types';
-import { getVkLaunchContext, shareToChat } from './lib/vk';
+import { getVkLaunchContext, shareToChat, subscribeToFragmentGroup } from './lib/vk';
 
 const USER_STORAGE_KEY = 'poetry_contest_user_v1';
 const LAST_GAME_KEY = 'poetry_contest_last_game_id';
@@ -165,6 +165,29 @@ export function App() {
       cancelled = true;
     };
   }, [notifyError]);
+    return () => {
+      cancelled = true;
+    };
+  }, [notifyError]);
+
+  useEffect(() => {
+    if (!user) return;
+    return subscribeToFragmentGroup((newGroupId) => {
+      rememberConnectedGroup(newGroupId);
+      setGroupId(newGroupId);
+      setIsGroupAdmin(false);
+      setSetupSkipped(false);
+      setTab('game');
+      setViewedAuthor(null);
+      setEditingPoem(null);
+      setSubmitOpen(false);
+      void ensureMembership(user.vk_id, newGroupId, false).then(() =>
+        getAppState(user.vk_id, newGroupId).then(setState).catch(() => {})
+      );
+    });
+  }, [user]);
+
+  const refresh = useCallback(async () => {
 
   const refresh = useCallback(async () => {
     if (!user) return;
