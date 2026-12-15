@@ -4,6 +4,7 @@ import { addAppToCommunity, fetchMyAdminGroups, type VkAdminGroup } from '../lib
 
 const SAVED_GROUPS_KEY = 'turnir_connected_groups_v1';
 const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
+const CREATE_GROUP_URL = ['https://vk.com', 'groups?w=groups_create'].join('/');
 
 export function loadSavedGroups(): number[] {
   try {
@@ -210,7 +211,7 @@ export function ConnectCommunity({
         <div className="mt-4 border-t border-stone-100 pt-4 text-center">
           <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
           <a
-            href="https://vk.com"
+            href={CREATE_GROUP_URL}
             target="_blank"
             rel="noreferrer"
             className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
