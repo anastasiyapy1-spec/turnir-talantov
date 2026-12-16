@@ -1,31 +1,44 @@
-import { ArrowRight, Building2, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Feather, FlaskConical, ListFilter, Loader2, LogIn, PlusCircle, ShieldCheck, Trash2, Users } from 'lucide-react';
-import { useState } from 'react';
-import { addAppToCommunity, fetchMyAdminGroups, type VkAdminGroup } from '../lib/vk';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  ExternalLink,
+  Feather,
+  FlaskConical,
+  ListFilter,
+  Loader2,
+  LogIn,
+  PlusCircle,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '../lib/api';
+import { formatMsk, phaseOfGame } from '../lib/phase';
+import { termsFor } from '../lib/terms';
+import { parseGameTheme } from '../lib/themeImage';
+import { addAppToCommunity, fetchGroupsInfoByIds, fetchMyAdminGroups, type VkAdminGroup } from '../lib/vk';
 
 const SAVED_GROUPS_KEY = 'turnir_connected_groups_v1';
-const SAVED_ADMIN_GROUPS_KEY = 'turnir_admin_groups_v1';
 const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 const APP_ID_SELF = 54945253;
 const CREATE_GROUP_URL = ['https://vk.com', 'groups?w=groups_create'].join('/');
-
-function cleanIdList(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((id): id is number => typeof id === 'number' && id > 0 && id !== APP_ID_SELF);
-}
+const VK_PROFILE_BASE = ['https://vk.com', 'id'].join('/');
 
 export function loadSavedGroups(): number[] {
   try {
     const raw = localStorage.getItem(SAVED_GROUPS_KEY);
-    return raw ? cleanIdList(JSON.parse(raw)) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function loadSavedAdminGroups(): number[] {
-  try {
-    const raw = localStorage.getItem(SAVED_ADMIN_GROUPS_KEY);
-    return raw ? cleanIdList(JSON.parse(raw)) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is number => typeof id === 'number' && id > 0 && id !== APP_ID_SELF)
+      : [];
   } catch {
     return [];
   }
@@ -42,39 +55,18 @@ function loadSavedNames(): Record<number, string> {
   }
 }
 
-export function rememberConnectedGroup(groupId: number, name?: string, asAdmin = false) {
+export function rememberConnectedGroup(groupId: number, name?: string) {
   if (groupId <= 0 || groupId === APP_ID_SELF) return;
   try {
-    if (asAdmin) {
-      const admins = loadSavedAdminGroups();
-      if (!admins.includes(groupId)) {
-        localStorage.setItem(SAVED_ADMIN_GROUPS_KEY, JSON.stringify([groupId, ...admins]));
-      }
-      const participants = loadSavedGroups().filter((id) => id !== groupId);
-      localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify(participants));
-    } else {
-      const admins = loadSavedAdminGroups();
-      if (!admins.includes(groupId)) {
-        const current = loadSavedGroups();
-        if (!current.includes(groupId)) {
-          localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify([groupId, ...current]));
-        }
-      }
+    const current = loadSavedGroups();
+    if (!current.includes(groupId)) {
+      localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify([groupId, ...current]));
     }
     if (name && name.trim()) {
       const names = loadSavedNames();
       names[groupId] = name.trim();
       localStorage.setItem(SAVED_NAMES_KEY, JSON.stringify(names));
     }
-  } catch {
-    /* ignore */
-  }
-}
-
-export function forgetParticipantGroup(groupId: number) {
-  try {
-    const next = loadSavedGroups().filter((id) => id !== groupId);
-    localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify(next));
   } catch {
     /* ignore */
   }
@@ -99,7 +91,34 @@ function parseGroupIdInput(raw: string): number {
   }
   return 0;
 }
+
+function describeGameStatus(lastGame: CommunityCatalogItem['last_game']): { label: string; tone: 'green' | 'amber' | 'stone' } {
+  if (!lastGame) {
+    return { label: 'Ожидает старта выпуска', tone: 'stone' };
+  }
+  const phase = phaseOfGame(
+    {
+      id: '',
+      number: lastGame.number,
+      theme: lastGame.theme,
+      format: 'poetry',
+      submission_deadline: lastGame.submission_deadline,
+      voting_deadline: lastGame.voting_deadline,
+      allow_disable_reviews: false,
+      max_poems_per_author: 3,
+    },
+    Date.now()
+  );
+  if (phase === 'submission') {
+    return { label: `Приём работ до ${formatMsk(lastGame.submission_deadline)}`, tone: 'green' };
+  }
+  if (phase === 'voting') {
+    return { label: `Голосование до ${formatMsk(lastGame.voting_deadline)}`, tone: 'amber' };
+  }
+  return { label: `Итоги подведены ${formatMsk(lastGame.voting_deadline)}`, tone: 'stone' };
+}
 interface Props {
+  vkId: string;
   isSuperAdmin: boolean;
   onConnected: (newGroupId: number) => Promise<void>;
   onOpenExisting: (existingGroupId: number, asAdmin: boolean) => Promise<void>;
@@ -109,6 +128,7 @@ interface Props {
 }
 
 export function ConnectCommunity({
+  vkId,
   isSuperAdmin,
   onConnected,
   onOpenExisting,
@@ -118,13 +138,15 @@ export function ConnectCommunity({
 }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [openingId, setOpeningId] = useState<number | null>(null);
+  const [leavingId, setLeavingId] = useState<number | null>(null);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [myItems, setMyItems] = useState<CommunityCatalogItem[]>([]);
+  const [publicItems, setPublicItems] = useState<CommunityCatalogItem[]>([]);
+  const [groupMeta, setGroupMeta] = useState<Record<number, VkAdminGroup>>({});
+  const [savedNames, setSavedNames] = useState<Record<number, string>>(() => loadSavedNames());
+
   const [loadingMyGroups, setLoadingMyGroups] = useState(false);
   const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
-  const [adminGroups, setAdminGroups] = useState<number[]>(() => loadSavedAdminGroups());
-  const [participantGroups, setParticipantGroups] = useState<number[]>(() =>
-    loadSavedGroups().filter((id) => !loadSavedAdminGroups().includes(id))
-  );
-  const [savedNames, setSavedNames] = useState<Record<number, string>>(() => loadSavedNames());
   const [joinRef, setJoinRef] = useState('');
   const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>(null);
 
@@ -132,20 +154,45 @@ export function ConnectCommunity({
     setOpenRole((prev) => (prev === role ? null : role));
   };
 
-  const syncLists = () => {
-    const admins = loadSavedAdminGroups();
-    setAdminGroups(admins);
-    setParticipantGroups(loadSavedGroups().filter((id) => !admins.includes(id)));
-    setSavedNames(loadSavedNames());
-  };
+  const loadCatalog = useCallback(async () => {
+    setLoadingCatalog(true);
+    try {
+      const [mine, pub] = await Promise.all([
+        listMyCommunities(vkId).catch(() => []),
+        listPublicCommunities(vkId).catch(() => []),
+      ]);
+      setMyItems(mine);
+      setPublicItems(pub);
+
+      const allIds = [...mine.map((x) => x.vk_group_id), ...pub.map((x) => x.vk_group_id)];
+      if (allIds.length > 0) {
+        const fetched = await fetchGroupsInfoByIds(allIds);
+        if (Object.keys(fetched).length > 0) {
+          setGroupMeta((prev) => ({ ...prev, ...fetched }));
+          for (const g of Object.values(fetched)) {
+            rememberConnectedGroup(g.id, g.name);
+          }
+          setSavedNames(loadSavedNames());
+        }
+      }
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, [vkId]);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  const adminItems = myItems.filter((item) => item.role === 'admin');
+  const participantItems = myItems.filter((item) => item.role !== 'admin');
 
   const handleSelectGroup = async () => {
     if (connecting) return;
     setConnecting(true);
     try {
       const selectedGroupId = await addAppToCommunity();
-      rememberConnectedGroup(selectedGroupId, undefined, true);
-      syncLists();
+      rememberConnectedGroup(selectedGroupId);
       await onConnected(selectedGroupId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -163,11 +210,10 @@ export function ConnectCommunity({
     try {
       const groups = await fetchMyAdminGroups();
       setVkAdminGroups(groups);
-      const allKnown = [...adminGroups, ...participantGroups];
       for (const g of groups) {
-        if (allKnown.includes(g.id)) rememberConnectedGroup(g.id, g.name, true);
+        rememberConnectedGroup(g.id, g.name);
       }
-      syncLists();
+      setSavedNames(loadSavedNames());
       if (groups.length === 0) {
         onError('У вас пока нет сообществ, где вы администратор. Создайте группу по кнопке ниже.');
       }
@@ -185,18 +231,26 @@ export function ConnectCommunity({
     if (openingId !== null) return;
     setOpeningId(gid);
     try {
-      rememberConnectedGroup(gid, name, asAdmin);
-      syncLists();
+      rememberConnectedGroup(gid, name);
       await onOpenExisting(gid, asAdmin);
     } finally {
       setOpeningId(null);
     }
   };
 
-  const handleRemoveParticipantGroup = (gid: number) => {
-    if (!confirm('Убрать этот конкурс из вашего списка? Ваши работы и рецензии в базе сохранятся.')) return;
-    forgetParticipantGroup(gid);
-    syncLists();
+  const handleLeaveContest = async (gid: number) => {
+    if (leavingId !== null) return;
+    if (!confirm('Убрать этот конкурс из вашего списка? Ваши стихи и рецензии в истории сохранятся.')) return;
+    setLeavingId(gid);
+    try {
+      await leaveCommunity(vkId, gid);
+      setMyItems((prev) => prev.filter((x) => x.vk_group_id !== gid));
+      void loadCatalog();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось выйти из конкурса');
+    } finally {
+      setLeavingId(null);
+    }
   };
 
   const handleJoinByLink = async () => {
@@ -208,6 +262,105 @@ export function ConnectCommunity({
     setJoinRef('');
     await handleOpenGroup(gid, false);
   };
+  const renderContestCard = (
+    item: CommunityCatalogItem,
+    options: { asAdmin: boolean; showLeave?: boolean; actionLabel: string }
+  ) => {
+    const meta = groupMeta[item.vk_group_id];
+    const title = meta?.name || savedNames[item.vk_group_id] || `Сообщество club${item.vk_group_id}`;
+    const terms = termsFor(item.format);
+    const parsedTheme = item.last_game ? parseGameTheme(item.last_game.theme).title : null;
+    const statusInfo = describeGameStatus(item.last_game);
+    const orgName = item.organizer
+      ? [item.organizer.first_name, item.organizer.last_name].filter(Boolean).join(' ') || `id${item.organizer.vk_id}`
+      : null;
+
+    return (
+      <div key={item.vk_group_id} className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-sm">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {meta?.photo_url ? (
+              <img src={meta.photo_url} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+            ) : (
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800/10 font-ui text-sm font-bold text-emerald-900">
+                {title.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="font-ui truncate text-sm font-semibold text-stone-900">{title}</p>
+              <p className="font-ui text-[11px] text-stone-500">Формат: {terms.formatLabel}</p>
+            </div>
+          </div>
+
+          {options.showLeave && (
+            <button
+              type="button"
+              onClick={() => void handleLeaveContest(item.vk_group_id)}
+              disabled={leavingId === item.vk_group_id}
+              title="Выйти из списка конкурса (работы сохранятся)"
+              aria-label="Выйти из списка конкурса"
+              className="rounded-lg p-1.5 text-stone-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            >
+              {leavingId === item.vk_group_id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            </button>
+          )}
+        </div>
+
+        <div className="mt-2.5 space-y-1 border-t border-stone-100 pt-2.5 text-xs">
+          {parsedTheme && item.last_game && (
+            <p className="font-ui font-medium text-stone-800">
+              Выпуск №{item.last_game.number}: «{parsedTheme}»
+            </p>
+          )}
+
+          <p
+            className={`font-ui flex items-center gap-1.5 text-[11px] font-medium ${
+              statusInfo.tone === 'green'
+                ? 'text-emerald-700'
+                : statusInfo.tone === 'amber'
+                  ? 'text-amber-700'
+                  : 'text-stone-500'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            {statusInfo.label}
+          </p>
+
+          {orgName && item.organizer && (
+            <p className="font-ui flex items-center gap-1.5 text-[11px] text-stone-500">
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+              <span>Организатор:</span>
+              <a
+                href={`${VK_PROFILE_BASE}${item.organizer.vk_id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-emerald-800 underline-offset-2 hover:underline"
+              >
+                {orgName}
+              </a>
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleOpenGroup(item.vk_group_id, options.asAdmin, title)}
+          disabled={openingId !== null}
+          className="btn-primary mt-3 flex w-full items-center justify-center gap-1.5 py-2 text-xs"
+        >
+          {openingId === item.vk_group_id ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <>
+              <span>{options.actionLabel}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </>
+          )}
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-3.5">
       <div className="card overflow-hidden border-emerald-200">
@@ -221,8 +374,15 @@ export function ConnectCommunity({
               <Users className="h-5 w-5" />
             </span>
             <span>
-              <span className="font-ui block text-base font-semibold text-stone-900">Для участников</span>
-              <span className="font-ui block text-xs text-stone-500">Войти в конкурс по ссылке или выбрать из своих</span>
+              <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+                Для участников
+                {participantItems.length > 0 && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
+                    {participantItems.length}
+                  </span>
+                )}
+              </span>
+              <span className="font-ui block text-xs text-stone-500">Мои конкурсы, открытые игры и вход по приглашению</span>
             </span>
           </span>
           {openRole === 'participant' ? (
@@ -234,52 +394,56 @@ export function ConnectCommunity({
 
         {openRole === 'participant' && (
           <div className="space-y-4 border-t border-stone-100 p-5">
-            {participantGroups.length > 0 && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
-                <p className="font-ui text-xs font-semibold text-emerald-950">Конкурсы, где вы участвуете</p>
-                <p className="font-ui mt-0.5 text-[11px] text-stone-600">
-                  Нажмите на конкурс для входа (или на корзину, чтобы убрать из списка):
-                </p>
-                <div className="mt-2.5 space-y-2">
-                  {participantGroups.map((gid) => (
-                    <div key={gid} className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => void handleOpenGroup(gid, false, savedNames[gid])}
-                        disabled={openingId !== null}
-                        className="btn-primary flex flex-1 items-center justify-between px-4 py-2.5 text-xs"
-                      >
-                        <span className="truncate">{savedNames[gid] || `Сообщество club${gid}`}</span>
-                        {openingId === gid ? (
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                        ) : (
-                          <ArrowRight className="h-4 w-4 shrink-0" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveParticipantGroup(gid)}
-                        title="Выйти из списка этого конкурса (ваши работы сохранятся)"
-                        aria-label="Выйти из списка конкурса"
-                        className="btn-secondary shrink-0 p-2.5 text-stone-400 hover:border-red-200 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            {loadingCatalog ? (
+              <p className="font-ui text-center text-xs text-stone-400">Загружаем конкурсы…</p>
+            ) : (
+              <>
+                {participantItems.length > 0 && (
+                  <div className="space-y-2.5">
+                    <p className="font-ui text-xs font-semibold uppercase tracking-wide text-emerald-900">
+                      Мои конкурсы ({participantItems.length})
+                    </p>
+                    {participantItems.map((item) =>
+                      renderContestCard(item, {
+                        asAdmin: false,
+                        showLeave: true,
+                        actionLabel: item.status === 'pending' ? 'Проверить заявку' : 'Перейти в конкурс',
+                      })
+                    )}
+                  </div>
+                )}
+
+                {publicItems.length > 0 && (
+                  <div className="space-y-2.5">
+                    <p className="font-ui flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                      Открытые конкурсы ({publicItems.length})
+                    </p>
+                    {publicItems.map((item) =>
+                      renderContestCard(item, {
+                        asAdmin: false,
+                        showLeave: false,
+                        actionLabel: 'Присоединиться к конкурсу',
+                      })
+                    )}
+                  </div>
+                )}
+
+                {participantItems.length === 0 && publicItems.length === 0 && (
+                  <p className="font-ui rounded-xl bg-stone-50 p-3 text-center text-xs text-stone-500">
+                    У вас пока нет активных конкурсов. Перейдите по кнопке из приглашения организатора или вставьте ссылку ниже.
+                  </p>
+                )}
+              </>
             )}
 
-            <div>
-              <p className="font-ui text-xs font-semibold text-stone-800">Войти в конкурс по приглашению</p>
-              <p className="font-ui mt-0.5 text-xs text-stone-500">
-                Вставьте ссылку-приглашение в игру или ID сообщества (например, <span className="font-mono">123456789</span>):
-              </p>
-              <div className="mt-2.5 flex gap-2">
+            <div className="border-t border-stone-100 pt-3.5">
+              <p className="font-ui text-xs font-medium text-stone-600">Запасной вход по ссылке или ID сообщества</p>
+              <div className="mt-2 flex gap-2">
                 <input
                   value={joinRef}
                   onChange={(e) => setJoinRef(e.target.value)}
-                  placeholder="Ссылка на игру или ID сообщества…"
+                  placeholder="Ссылка из приглашения или ID сообщества…"
                   className="input flex-1 text-xs"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void handleJoinByLink();
@@ -289,7 +453,7 @@ export function ConnectCommunity({
                   type="button"
                   onClick={() => void handleJoinByLink()}
                   disabled={!joinRef.trim() || openingId !== null}
-                  className="btn-primary shrink-0 px-3.5 text-xs"
+                  className="btn-secondary shrink-0 px-3 text-xs"
                 >
                   <LogIn className="h-4 w-4" />
                   Войти
@@ -310,8 +474,15 @@ export function ConnectCommunity({
               <Feather className="h-5 w-5" />
             </span>
             <span>
-              <span className="font-ui block text-base font-semibold text-stone-900">Для организаторов</span>
-              <span className="font-ui block text-xs text-stone-500">Подключить своё сообщество и запустить конкурс</span>
+              <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+                Для организаторов
+                {adminItems.length > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                    {adminItems.length}
+                  </span>
+                )}
+              </span>
+              <span className="font-ui block text-xs text-stone-500">Управление своими сообществами и запуск конкурсов</span>
             </span>
           </span>
           {openRole === 'organizer' ? (
@@ -323,26 +494,18 @@ export function ConnectCommunity({
 
         {openRole === 'organizer' && (
           <div className="space-y-4 border-t border-stone-100 p-5">
-            {adminGroups.length > 0 && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-                <p className="font-ui text-xs font-semibold text-amber-950">Ваши сообщества (вы организатор)</p>
-                <div className="mt-2.5 space-y-2">
-                  {adminGroups.map((gid) => (
-                    <button
-                      key={gid}
-                      onClick={() => void handleOpenGroup(gid, true, savedNames[gid])}
-                      disabled={openingId !== null}
-                      className="btn-primary flex w-full items-center justify-between px-4 py-2.5 text-xs"
-                    >
-                      <span className="truncate">{savedNames[gid] || `Сообщество club${gid}`}</span>
-                      {openingId === gid ? (
-                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                      ) : (
-                        <ArrowRight className="h-4 w-4 shrink-0" />
-                      )}
-                    </button>
-                  ))}
-                </div>
+            {adminItems.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="font-ui text-xs font-semibold uppercase tracking-wide text-amber-900">
+                  Ваши сообщества ({adminItems.length})
+                </p>
+                {adminItems.map((item) =>
+                  renderContestCard(item, {
+                    asAdmin: true,
+                    showLeave: false,
+                    actionLabel: 'Управлять конкурсом',
+                  })
+                )}
               </div>
             )}
 
