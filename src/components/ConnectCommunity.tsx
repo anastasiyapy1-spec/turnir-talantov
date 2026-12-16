@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, CheckCircle2, ExternalLink, Feather, FlaskConical, ListFilter, Loader2, LogIn, PlusCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Feather, FlaskConical, ListFilter, Loader2, LogIn, PlusCircle, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 import { addAppToCommunity, fetchMyAdminGroups, type VkAdminGroup } from '../lib/vk';
 
@@ -55,6 +55,7 @@ function parseGroupIdInput(raw: string): number {
   if (clubMatch) return Number(clubMatch[1]);
   return 0;
 }
+
 interface Props {
   isSuperAdmin: boolean;
   onConnected: (newGroupId: number) => Promise<void>;
@@ -63,7 +64,6 @@ interface Props {
   onOpenPlatform: () => void;
   onError: (message: string) => void;
 }
-
 export function ConnectCommunity({
   isSuperAdmin,
   onConnected,
@@ -79,6 +79,11 @@ export function ConnectCommunity({
   const [savedGroups] = useState<number[]>(() => loadSavedGroups());
   const [savedNames, setSavedNames] = useState<Record<number, string>>(() => loadSavedNames());
   const [joinRef, setJoinRef] = useState('');
+  const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>('participant');
+
+  const toggleRole = (role: 'participant' | 'organizer') => {
+    setOpenRole((prev) => (prev === role ? null : role));
+  };
 
   const handleSelectGroup = async () => {
     if (connecting) return;
@@ -141,137 +146,189 @@ export function ConnectCommunity({
     await handleOpenGroup(gid, false);
   };
   return (
-    <div className="space-y-4">
-      {savedGroups.length > 0 && (
-        <div className="card border-emerald-300 bg-emerald-50/40 p-5">
-          <h3 className="font-ui text-sm font-semibold text-emerald-950">Ваши конкурсы и сообщества</h3>
-          <p className="font-ui mt-1 text-xs text-stone-600">
-            Нажмите на нужное сообщество, чтобы войти в его конкурс:
-          </p>
-          <div className="mt-3 space-y-2">
-            {savedGroups.map((gid) => (
-              <button
-                key={gid}
-                onClick={() => void handleOpenGroup(gid, false, savedNames[gid])}
-                disabled={openingId !== null}
-                className="btn-primary flex w-full items-center justify-between px-4 py-2.5 text-xs"
-              >
-                <span className="truncate">{savedNames[gid] || `Сообщество club${gid}`}</span>
-                {openingId === gid ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <ArrowRight className="h-4 w-4 shrink-0" />}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="card p-5">
-        <h3 className="font-ui text-sm font-semibold text-stone-900">Войти в конкурс как участник</h3>
-        <p className="font-ui mt-1 text-xs text-stone-500">
-          Вставьте ссылку-приглашение в игру или ID сообщества (например, <span className="font-mono">123456789</span>):
-        </p>
-        <div className="mt-3 flex gap-2">
-          <input
-            value={joinRef}
-            onChange={(e) => setJoinRef(e.target.value)}
-            placeholder="Ссылка на игру или ID сообщества…"
-            className="input flex-1 text-xs"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleJoinByLink();
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => void handleJoinByLink()}
-            disabled={!joinRef.trim() || openingId !== null}
-            className="btn-primary shrink-0 px-3.5 text-xs"
-          >
-            <LogIn className="h-4 w-4" />
-            Войти
-          </button>
-        </div>
-      </div>
-
-      <div className="card border-emerald-200 p-6">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white">
-          <Feather className="h-6 w-6" />
-        </div>
-        <h2 className="text-center text-xl font-semibold text-stone-900">Организовать свой конкурс</h2>
-        <p className="font-ui mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-stone-500">
-          Выберите группу ВКонтакте, в которой вы являетесь администратором. Приложение добавится в меню вашего сообщества, и вы сразу сможете запустить свой конкурс.
-        </p>
-
-        <div className="mt-5 space-y-2 rounded-xl bg-stone-50 p-4 text-xs text-stone-600">
-          <p className="font-ui flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-            Первый пробный выпуск (до 10 участников) — бесплатно
-          </p>
-          <p className="font-ui flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-            Анонимный приём работ, голосование и автоматический подсчёт итогов
-          </p>
-          <p className="font-ui flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-            Вы автоматически станете главным организатором турнира в своей группе
-          </p>
-        </div>
-
-        <button onClick={handleSelectGroup} disabled={connecting} className="btn-primary mt-5 w-full py-3 text-sm">
-          {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
-          {connecting ? 'Подключаем сообщество…' : 'Выбрать моё сообщество в ВК'}
+    <div className="space-y-3.5">
+      <div className="card overflow-hidden border-emerald-200">
+        <button
+          type="button"
+          onClick={() => toggleRole('participant')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
+              <Users className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="font-ui block text-base font-semibold text-stone-900">Для участников</span>
+              <span className="font-ui block text-xs text-stone-500">Войти в конкурс по ссылке или выбрать из своих</span>
+            </span>
+          </span>
+          {openRole === 'participant' ? (
+            <ChevronUp className="h-5 w-5 shrink-0 text-stone-400" />
+          ) : (
+            <ChevronDown className="h-5 w-5 shrink-0 text-stone-400" />
+          )}
         </button>
 
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={() => void handleLoadMyGroups()}
-            disabled={loadingMyGroups}
-            className="btn-secondary w-full justify-center py-2.5 text-xs"
-          >
-            {loadingMyGroups ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListFilter className="h-4 w-4 text-emerald-700" />}
-            {loadingMyGroups ? 'Загружаем список групп…' : 'Показать мои сообщества ВК (если уже подключали)'}
-          </button>
+        {openRole === 'participant' && (
+          <div className="space-y-4 border-t border-stone-100 p-5">
+            {savedGroups.length > 0 && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                <p className="font-ui text-xs font-semibold text-emerald-950">Ваши конкурсы и сообщества</p>
+                <p className="font-ui mt-0.5 text-[11px] text-stone-600">
+                  Нажмите на нужное сообщество, чтобы войти в его конкурс:
+                </p>
+                <div className="mt-2.5 space-y-2">
+                  {savedGroups.map((gid) => (
+                    <button
+                      key={gid}
+                      onClick={() => void handleOpenGroup(gid, false, savedNames[gid])}
+                      disabled={openingId !== null}
+                      className="btn-primary flex w-full items-center justify-between px-4 py-2.5 text-xs"
+                    >
+                      <span className="truncate">{savedNames[gid] || `Сообщество club${gid}`}</span>
+                      {openingId === gid ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                      ) : (
+                        <ArrowRight className="h-4 w-4 shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
-          {vkAdminGroups && vkAdminGroups.length > 0 && (
-            <div className="mt-3 space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
-              <p className="font-ui mb-2 text-[11px] font-medium text-stone-500">
-                Нажмите на нужную группу для входа:
+            <div>
+              <p className="font-ui text-xs font-semibold text-stone-800">Войти в новый конкурс</p>
+              <p className="font-ui mt-0.5 text-xs text-stone-500">
+                Вставьте ссылку-приглашение в игру или ID сообщества (например, <span className="font-mono">123456789</span>):
               </p>
-              {vkAdminGroups.map((g) => (
+              <div className="mt-2.5 flex gap-2">
+                <input
+                  value={joinRef}
+                  onChange={(e) => setJoinRef(e.target.value)}
+                  placeholder="Ссылка на игру или ID сообщества…"
+                  className="input flex-1 text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleJoinByLink();
+                  }}
+                />
                 <button
-                  key={g.id}
                   type="button"
-                  onClick={() => void handleOpenGroup(g.id, true, g.name)}
-                  disabled={openingId !== null}
-                  className="font-ui flex w-full items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-800 transition hover:border-emerald-400 hover:bg-emerald-50"
+                  onClick={() => void handleJoinByLink()}
+                  disabled={!joinRef.trim() || openingId !== null}
+                  className="btn-primary shrink-0 px-3.5 text-xs"
                 >
-                  <span className="truncate">{g.name}</span>
-                  {openingId === g.id ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" />
-                  ) : (
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                  )}
+                  <LogIn className="h-4 w-4" />
+                  Войти
                 </button>
-              ))}
+              </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
 
-        <div className="mt-4 border-t border-stone-100 pt-4 text-center">
-          <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
-          <a
-            href={CREATE_GROUP_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
-          >
-            <PlusCircle className="h-4 w-4 text-emerald-700" />
-            Создать сообщество в ВК
-            <ExternalLink className="h-3.5 w-3.5 text-stone-400" />
-          </a>
-          <p className="font-ui mt-1.5 text-[11px] text-stone-400">
-            Создайте группу за 1 минуту, вернитесь сюда и нажмите «Выбрать моё сообщество в ВК».
-          </p>
-        </div>
+      <div className="card overflow-hidden border-stone-200">
+        <button
+          type="button"
+          onClick={() => toggleRole('organizer')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <Feather className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="font-ui block text-base font-semibold text-stone-900">Для организаторов</span>
+              <span className="font-ui block text-xs text-stone-500">Подключить своё сообщество и запустить конкурс</span>
+            </span>
+          </span>
+          {openRole === 'organizer' ? (
+            <ChevronUp className="h-5 w-5 shrink-0 text-stone-400" />
+          ) : (
+            <ChevronDown className="h-5 w-5 shrink-0 text-stone-400" />
+          )}
+        </button>
+
+        {openRole === 'organizer' && (
+          <div className="border-t border-stone-100 p-5">
+            <p className="font-ui text-xs leading-relaxed text-stone-600">
+              Выберите группу ВКонтакте, в которой вы являетесь администратором. Приложение добавится в меню вашего сообщества, и вы сразу сможете запустить свой конкурс.
+            </p>
+
+            <div className="mt-4 space-y-2 rounded-xl bg-stone-50 p-3.5 text-xs text-stone-600">
+              <p className="font-ui flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                Первый пробный выпуск (до 10 участников) — бесплатно
+              </p>
+              <p className="font-ui flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                Анонимный приём работ, голосование и автоматический подсчёт итогов
+              </p>
+              <p className="font-ui flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                Вы автоматически станете главным организатором турнира в своей группе
+              </p>
+            </div>
+
+            <button onClick={handleSelectGroup} disabled={connecting} className="btn-primary mt-4 w-full py-3 text-sm">
+              {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
+              {connecting ? 'Подключаем сообщество…' : 'Выбрать моё сообщество в ВК'}
+            </button>
+
+            <div className="mt-2.5">
+              <button
+                type="button"
+                onClick={() => void handleLoadMyGroups()}
+                disabled={loadingMyGroups}
+                className="btn-secondary w-full justify-center py-2.5 text-xs"
+              >
+                {loadingMyGroups ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListFilter className="h-4 w-4 text-emerald-700" />}
+                {loadingMyGroups ? 'Загружаем список групп…' : 'Показать мои сообщества ВК (если уже подключали)'}
+              </button>
+
+              {vkAdminGroups && vkAdminGroups.length > 0 && (
+                <div className="mt-3 space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                  <p className="font-ui mb-2 text-[11px] font-medium text-stone-500">
+                    Нажмите на нужную группу для входа:
+                  </p>
+                  {vkAdminGroups.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => void handleOpenGroup(g.id, true, g.name)}
+                      disabled={openingId !== null}
+                      className="font-ui flex w-full items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-800 transition hover:border-emerald-400 hover:bg-emerald-50"
+                    >
+                      <span className="truncate">{g.name}</span>
+                      {openingId === g.id ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 border-t border-stone-100 pt-4 text-center">
+              <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
+              <a
+                href={CREATE_GROUP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
+              >
+                <PlusCircle className="h-4 w-4 text-emerald-700" />
+                Создать сообщество в ВК
+                <ExternalLink className="h-3.5 w-3.5 text-stone-400" />
+              </a>
+              <p className="font-ui mt-1.5 text-[11px] text-stone-400">
+                Создайте группу за 1 минуту, вернитесь сюда и нажмите «Выбрать моё сообщество в ВК».
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {isSuperAdmin && (
