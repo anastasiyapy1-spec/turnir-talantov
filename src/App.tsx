@@ -8,14 +8,12 @@ import {
   Feather,
   Lock,
   LogOut,
-  Moon,
   Plus,
   RefreshCw,
   Settings,
   Share2,
   ShieldCheck,
   Sparkles,
-  Sun,
   Trophy,
   UserX,
 } from 'lucide-react';
@@ -48,13 +46,22 @@ const SUPER_ADMIN_VK_ID = '18912302';
 const APP_SHARE_BASE = ['https://vk.ru', 'app54945253'].join('/');
 
 type Tab = 'game' | 'archive' | 'collection' | 'manage' | 'platform';
-type ThemeMode = 'light' | 'dark';
+type ThemeMode = 'emerald' | 'sunny' | 'creative' | 'dark';
+
+const THEME_OPTIONS: { id: ThemeMode; label: string; dot: string }[] = [
+  { id: 'emerald', label: 'Изумруд', dot: 'bg-emerald-700' },
+  { id: 'sunny', label: 'Солнышко', dot: 'bg-orange-500' },
+  { id: 'creative', label: 'Вдохновение', dot: 'bg-violet-600' },
+  { id: 'dark', label: 'Ночной', dot: 'bg-slate-800' },
+];
 
 function loadSavedTheme(): ThemeMode {
   try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'sunny' || saved === 'creative' || saved === 'dark') return saved;
+    return 'emerald';
   } catch {
-    return 'light';
+    return 'emerald';
   }
 }
 
@@ -108,19 +115,16 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    root.classList.remove('dark', 'theme-sunny', 'theme-creative');
+    if (theme === 'dark') root.classList.add('dark');
+    if (theme === 'sunny') root.classList.add('theme-sunny');
+    if (theme === 'creative') root.classList.add('theme-creative');
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       /* ignore */
     }
   }, [theme]);
-
-  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const notifyError = useCallback((text: string) => setToast({ kind: 'error', text }), []);
   const notifySuccess = useCallback((text: string) => setToast({ kind: 'success', text }), []);
@@ -241,7 +245,7 @@ export function App() {
       notifyError(err instanceof Error ? err.message : 'Не удалось отправить приглашение');
     }
   };
-  const winners = useMemo(() => {
+    const winners = useMemo(() => {
     if (!state || livePhase !== 'results') return [];
     return computeWinners(state.poems);
   }, [state, livePhase]);
@@ -431,7 +435,7 @@ export function App() {
       )}
     </div>
   );
-  return (
+    return (
     <div className="min-h-screen bg-stone-50 pb-12">
       <Toast message={toast} onClose={() => setToast(null)} />
 
@@ -591,31 +595,29 @@ export function App() {
             </button>
           </div>
 
-          <button
-            onClick={toggleTheme}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition hover:bg-stone-100"
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
-                Светлая тема
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5 text-stone-500" />
-                Тёмная тема
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
+            {THEME_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTheme(opt.id)}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                  theme === opt.id ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${opt.dot}`} />
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
-
-        {!state ? (
+                {!state ? (
           <div className="card p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
           </div>
         ) : showConnectScreen ? (
           <ConnectCommunity
-             vkId={user.vk_id}
+            vkId={user.vk_id}
             isSuperAdmin={isSuperAdmin}
             onConnected={async (newGroupId) => {
               await ensureMembership(user.vk_id, newGroupId, true);
@@ -850,94 +852,4 @@ export function App() {
                     notifySuccess(terms.submittedToast);
                     void refresh();
                   }}
-                  onError={notifyError}
-                  onCancelEdit={() => setSubmitOpen(false)}
-                />
-              ) : myPoems.length < maxPerAuthor ? (
-                <button
-                  type="button"
-                  onClick={() => setSubmitOpen(true)}
-                  className="btn-primary w-full justify-center py-3 text-sm"
-                >
-                  <Plus className="h-4 w-4" />
-                  {terms.submitButton}
-                </button>
-              ) : null
-            )}
-
-            {livePhase === 'submission' && editingPoem && (
-              <SubmitPoemForm
-                vkId={user.vk_id}
-                groupId={groupId}
-                format={activeFormat}
-                myCount={myPoems.length}
-                maxPerAuthor={maxPerAuthor}
-                allowDisableReviews={cleanGame.allow_disable_reviews}
-                defaultReviewsDisabled={state.default_reviews_disabled}
-                editing={{
-                  poemId: editingPoem.id,
-                  title: editingPoem.title,
-                  body: editingPoem.body,
-                  reviewsDisabled: editingPoem.reviews_disabled,
-                }}
-                onSubmitted={() => {
-                  setEditingPoem(null);
-                  notifySuccess('Изменения сохранены');
-                  void refresh();
-                }}
-                onError={notifyError}
-                onCancelEdit={() => setEditingPoem(null)}
-              />
-            )}
-
-            {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
-
-            {livePhase === 'voting' && (
-              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
-              </div>
-            )}
-
-            <section className="space-y-4">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="font-ui text-sm font-semibold text-stone-700">
-                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
-                </h2>
-                <span className="font-ui text-xs text-stone-500">
-                  {state.poems.length} {plural(state.poems.length, terms.workCount[0], terms.workCount[1], terms.workCount[2])}
-                </span>
-              </div>
-
-              {orderedPoems.length === 0 ? (
-                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
-              ) : (
-                orderedPoems.map((poem) => (
-                  <PoemCard
-                    key={poem.id}
-                    poem={poem}
-                    game={cleanGame}
-                    groupId={groupId}
-                    user={user}
-                    reviewBannedByMe={reviewBannedByMe}
-                    place={winnerPlaceByPoemId.get(poem.id)}
-                    onChanged={() => void refresh()}
-                    onError={notifyError}
-                    onSuccess={notifySuccess}
-                    onEdit={(p) => {
-                      setEditingPoem(p);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onOpenAuthor={setViewedAuthor}
-                  />
-                ))
-              )}
-            </section>
-          </>
-        )}
-      </main>
-    </div>
-  );
-}
-
-export default App;
+                  
