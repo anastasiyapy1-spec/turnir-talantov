@@ -3,10 +3,26 @@ import type { CurrentUser } from './types';
 
 let bridgeInitialized = false;
 
+function withTimeout<T>(promise: Promise<T>, ms = 1500): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('VK Bridge timeout')), ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function initVkBridge(): Promise<boolean> {
   if (bridgeInitialized) return true;
   try {
-    await bridge.send('VKWebAppInit');
+    await withTimeout(bridge.send('VKWebAppInit'), 1500);
     bridgeInitialized = true;
     return true;
   } catch {
@@ -52,6 +68,7 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   const params = new URLSearchParams(window.location.search);
   const vkGroupIdParam = params.get('vk_group_id');
   const vkGroupRole = params.get('vk_viewer_group_role');
+  const fallbackId = params.get('vk_user_id');
 
   let urlGroupId = vkGroupIdParam && /^\d+$/.test(vkGroupIdParam) ? Number(vkGroupIdParam) : 0;
   let hashGroupId =
@@ -62,22 +79,25 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   const isVkLaunch = params.has('vk_user_id') || params.has('vk_app_id');
 
   if (isVkLaunch) {
-    await initVkBridge();
-    try {
-      const launchParams = await (bridge.send as (m: string) => Promise<Record<string, unknown>>)(
-        'VKWebAppGetLaunchParams'
-      );
-      if (launchParams) {
-        if (!urlGroupId && launchParams.vk_group_id) {
-          const gid = Number(launchParams.vk_group_id);
-          if (gid > 0) urlGroupId = gid;
+    const bridgeOk = await initVkBridge();
+    if (bridgeOk) {
+      try {
+        const launchParams = await withTimeout(
+          (bridge.send as (m: string) => Promise<Record<string, unknown>>)('VKWebAppGetLaunchParams'),
+          1500
+        );
+        if (launchParams) {
+          if (!urlGroupId && launchParams.vk_group_id) {
+            const gid = Number(launchParams.vk_group_id);
+            if (gid > 0) urlGroupId = gid;
+          }
+          if (!hashGroupId && typeof launchParams.vk_hash === 'string') {
+            hashGroupId = parseGroupIdFromFragment(launchParams.vk_hash);
+          }
         }
-        if (!hashGroupId && typeof launchParams.vk_hash === 'string') {
-          hashGroupId = parseGroupIdFromFragment(launchParams.vk_hash);
-        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
     }
   }
 
@@ -93,7 +113,7 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   }
 
   try {
-    const info = await bridge.send('VKWebAppGetUserInfo');
+    const info = await withTimeout(bridge.send('VKWebAppGetUserInfo'), 1500);
     return {
       profile: {
         vk_id: String(info.id),
@@ -107,7 +127,6 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
       hasExplicitGroup,
     };
   } catch {
-    const fallbackId = params.get('vk_user_id');
     if (fallbackId && /^\d+$/.test(fallbackId)) {
       return {
         profile: { vk_id: fallbackId, first_name: 'Участник', last_name: '', photo_url: null },
@@ -198,21 +217,27 @@ export async function fetchGroupsInfoByIds(groupIds: number[]): Promise<Record<n
   const appId = appIdRaw && /^\d+$/.test(appIdRaw) ? Number(appIdRaw) : 54945253;
 
   try {
-    const tokenRes = await bridge.send('VKWebAppGetAuthToken', {
-      app_id: appId,
-      scope: '',
-    });
+    const tokenRes = await withTimeout(
+      bridge.send('VKWebAppGetAuthToken', {
+        app_id: appId,
+        scope: '',
+      }),
+      1500
+    );
     const accessToken = tokenRes?.access_token;
     if (!accessToken) return {};
 
-    const apiRes = await bridge.send('VKWebAppCallAPIMethod', {
-      method: 'groups.getById',
-      params: {
-        group_ids: unique.join(','),
-        v: '5.199',
-        access_token: accessToken,
-      },
-    });
+    const apiRes = await withTimeout(
+      bridge.send('VKWebAppCallAPIMethod', {
+        method: 'groups.getById',
+        params: {
+          group_ids: unique.join(','),
+          v: '5.199',
+          access_token: accessToken,
+        },
+      }),
+      2000
+    );
 
     const resp = (apiRes as { response?: { groups?: Array<{ id?: number; name?: string; photo_100?: string }> } | Array<{ id?: number; name?: string; photo_100?: string }> })?.response;
     const rawList = Array.isArray(resp) ? resp : Array.isArray(resp?.groups) ? resp.groups : [];
