@@ -323,3 +323,30 @@ export const superAdminGrantPlan = (vkId: string, targetGroupId: number, plan: '
 
 export const superAdminResetTrial = (vkId: string, targetVkId: string) =>
   rpc('super_admin_reset_trial', { p_vk_id: vkId, p_target_vk_id: targetVkId }, 'Не удалось сбросить триал');
+export interface CommunityCatalogItem {
+  vk_group_id: number;
+  role?: 'user' | 'admin';
+  status?: 'pending' | 'approved' | 'rejected';
+  access_mode: 'open' | 'closed';
+  format: string;
+  organizer: {
+    vk_id: string;
+    first_name: string;
+    last_name: string;
+  } | null;
+  last_game: {
+    number: number;
+    theme: string;
+    submission_deadline: string;
+    voting_deadline: string;
+  } | null;
+}
+
+export const listMyCommunities = (vkId: string) =>
+  rpc<CommunityCatalogItem[]>('list_my_communities', { p_vk_id: vkId }, 'Не удалось загрузить ваши конкурсы');
+
+export const listPublicCommunities = (vkId: string) =>
+  rpc<CommunityCatalogItem[]>('list_public_communities', { p_vk_id: vkId }, 'Не удалось загрузить открытые конкурсы');
+
+export const leaveCommunity = (vkId: string, groupId: number) =>
+  rpc('leave_community', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось выйти из конкурса');
