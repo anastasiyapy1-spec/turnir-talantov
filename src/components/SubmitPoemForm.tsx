@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Loader2, PenLine, Send } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ImagePlus, Loader2, PenLine, Send, Trash2 } from 'lucide-react';
 import { submitPoem, updatePoem } from '@/lib/api';
 import { termsFor } from '@/lib/terms';
+import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
 import type { ContestFormat } from '@/lib/types';
 
 interface Props {
@@ -37,8 +38,12 @@ export function SubmitPoemForm({
   onCancelEdit,
 }: Props) {
   const terms = termsFor(format);
+  const initialParsed = editing ? parseGameTheme(editing.body) : { title: '', imageUrl: null };
   const [title, setTitle] = useState(editing?.title ?? '');
-  const [body, setBody] = useState(editing?.body ?? '');
+  const [body, setBody] = useState(initialParsed.title);
+  const [imageData, setImageData] = useState(initialParsed.imageUrl ?? '');
+  const [processingImg, setProcessingImg] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [reviewsDisabled, setReviewsDisabled] = useState(editing?.reviewsDisabled ?? defaultReviewsDisabled);
   const [saving, setSaving] = useState(false);
   const remaining = maxPerAuthor - myCount;
@@ -53,16 +58,34 @@ export function SubmitPoemForm({
     );
   }
 
-  const canSave = body.trim() && !saving;
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProcessingImg(true);
+    try {
+      const compressed = await compressImageFile(file, 1000, 0.8);
+      setImageData(compressed);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось прикрепить изображение');
+    } finally {
+      setProcessingImg(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const canSave = terms.isVisual
+    ? Boolean(imageData.trim()) && !saving && !processingImg
+    : Boolean(body.trim()) && !saving;
 
   const handleSubmit = async () => {
     if (!canSave) return;
     setSaving(true);
     try {
+      const finalBody = terms.isVisual ? encodeGameTheme(body.trim() || ' ', imageData) : body.trim();
       if (editing) {
-        await updatePoem(vkId, groupId, editing.poemId, title.trim(), body.trim(), allowDisableReviews ? reviewsDisabled : null);
+        await updatePoem(vkId, groupId, editing.poemId, title.trim(), finalBody, allowDisableReviews ? reviewsDisabled : null);
       } else {
-        await submitPoem(vkId, groupId, title.trim(), body.trim(), allowDisableReviews && reviewsDisabled);
+        await submitPoem(vkId, groupId, title.trim(), finalBody, allowDisableReviews && reviewsDisabled);
       }
       onSubmitted();
     } catch (err) {
@@ -95,15 +118,60 @@ export function SubmitPoemForm({
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Название (необязательно)"
+          placeholder="Название работы (необязательно)"
           maxLength={200}
           className="input"
         />
+
+        {terms.isVisual && (
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
+            {!imageData ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={processingImg}
+                className="btn-secondary w-full justify-center border-dashed py-6 text-sm"
+              >
+                {processingImg ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5 text-emerald-700" />}
+                {processingImg ? 'Обрабатываем изображение…' : 'Выбрать фото или рисунок с устройства'}
+              </button>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <img src={imageData} alt="Предпросмотр работы" className="mx-auto max-h-72 rounded-lg object-contain" />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="btn-secondary flex-1 py-1.5 text-xs"
+                  >
+                    Заменить изображение
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImageData('')}
+                    className="btn-danger px-3 py-1.5 text-xs"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Убрать
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder={terms.bodyPlaceholder}
-          rows={6}
+          rows={terms.isVisual ? 3 : 6}
           maxLength={5000}
           className="input resize-y"
         />
