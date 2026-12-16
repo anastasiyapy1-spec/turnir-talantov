@@ -19,12 +19,21 @@ export function parseGroupIdFromFragment(rawFragment: string | null | undefined)
   try {
     const cleaned = decodeURIComponent(rawFragment).replace(/^[#?]+/, '').trim();
     if (!cleaned) return 0;
-    if (/^\d+$/.test(cleaned)) return Number(cleaned);
+    if (/^\d+$/.test(cleaned)) {
+      const n = Number(cleaned);
+      return n === 54945253 ? 0 : n;
+    }
     const params = new URLSearchParams(cleaned);
     const paramVal = params.get('group') || params.get('vk_group_id') || params.get('club');
-    if (paramVal && /^\d+$/.test(paramVal)) return Number(paramVal);
+    if (paramVal && /^\d+$/.test(paramVal)) {
+      const n = Number(paramVal);
+      return n === 54945253 ? 0 : n;
+    }
     const match = cleaned.match(/(?:group|club|vk_group_id)[=_-]?(\d+)/i);
-    if (match) return Number(match[1]);
+    if (match) {
+      const n = Number(match[1]);
+      return n === 54945253 ? 0 : n;
+    }
   } catch {
     /* ignore */
   }
@@ -47,7 +56,8 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
   let urlGroupId = vkGroupIdParam && /^\d+$/.test(vkGroupIdParam) ? Number(vkGroupIdParam) : 0;
   let hashGroupId =
     parseGroupIdFromFragment(window.location.hash) ||
-    parseGroupIdFromFragment(params.get('vk_hash'));
+    parseGroupIdFromFragment(params.get('vk_hash')) ||
+    parseGroupIdFromFragment(document.referrer);
 
   const isVkLaunch = params.has('vk_user_id') || params.has('vk_app_id');
 
@@ -113,8 +123,9 @@ export async function getVkLaunchContext(): Promise<VkLaunchContext> {
 
 export function subscribeToFragmentGroup(onGroupChange: (newGroupId: number) => void): () => void {
   const handler = (event: { detail?: { type?: string; data?: Record<string, unknown> } }) => {
-    if (event?.detail?.type === 'VKWebAppChangeFragment') {
-      const loc = typeof event.detail.data?.location === 'string' ? event.detail.data.location : '';
+    const type = event?.detail?.type;
+    if (type === 'VKWebAppChangeFragment' || type === 'VKWebAppLocationChanged') {
+      const loc = typeof event.detail?.data?.location === 'string' ? event.detail.data.location : '';
       const gid = parseGroupIdFromFragment(loc);
       if (gid > 0) onGroupChange(gid);
     }
@@ -137,6 +148,7 @@ export async function addAppToCommunity(): Promise<number> {
 export interface VkAdminGroup {
   id: number;
   name: string;
+  photo_url?: string | null;
 }
 
 export async function fetchMyAdminGroups(): Promise<VkAdminGroup[]> {
@@ -164,11 +176,60 @@ export async function fetchMyAdminGroups(): Promise<VkAdminGroup[]> {
     },
   });
 
-  const items = (apiRes as { response?: { items?: Array<{ id?: number; name?: string }> } })?.response?.items;
+  const items = (apiRes as { response?: { items?: Array<{ id?: number; name?: string; photo_100?: string }> } })?.response?.items;
   if (!Array.isArray(items)) return [];
   return items
-    .filter((g): g is { id: number; name?: string } => typeof g?.id === 'number' && g.id > 0)
-    .map((g) => ({ id: g.id, name: g.name?.trim() || `Сообщество club${g.id}` }));
+    .filter((g): g is { id: number; name?: string; photo_100?: string } => typeof g?.id === 'number' && g.id > 0)
+    .map((g) => ({
+      id: g.id,
+      name: g.name?.trim() || `Сообщество club${g.id}`,
+      photo_url: g.photo_100 ?? null,
+    }));
+}
+
+export async function fetchGroupsInfoByIds(groupIds: number[]): Promise<Record<number, VkAdminGroup>> {
+  const unique = Array.from(new Set(groupIds.filter((id) => id > 0)));
+  if (unique.length === 0) return {};
+
+  const ok = await initVkBridge();
+  if (!ok) return {};
+
+  const appIdRaw = new URLSearchParams(window.location.search).get('vk_app_id');
+  const appId = appIdRaw && /^\d+$/.test(appIdRaw) ? Number(appIdRaw) : 54945253;
+
+  try {
+    const tokenRes = await bridge.send('VKWebAppGetAuthToken', {
+      app_id: appId,
+      scope: '',
+    });
+    const accessToken = tokenRes?.access_token;
+    if (!accessToken) return {};
+
+    const apiRes = await bridge.send('VKWebAppCallAPIMethod', {
+      method: 'groups.getById',
+      params: {
+        group_ids: unique.join(','),
+        v: '5.199',
+        access_token: accessToken,
+      },
+    });
+
+    const resp = (apiRes as { response?: { groups?: Array<{ id?: number; name?: string; photo_100?: string }> } | Array<{ id?: number; name?: string; photo_100?: string }> })?.response;
+    const rawList = Array.isArray(resp) ? resp : Array.isArray(resp?.groups) ? resp.groups : [];
+    const map: Record<number, VkAdminGroup> = {};
+    for (const g of rawList) {
+      if (typeof g?.id === 'number' && g.id > 0) {
+        map[g.id] = {
+          id: g.id,
+          name: g.name?.trim() || `Сообщество club${g.id}`,
+          photo_url: g.photo_100 ?? null,
+        };
+      }
+    }
+    return map;
+  } catch {
+    return {};
+  }
 }
 
 export async function shareResult(text: string): Promise<'shared' | 'copied'> {
