@@ -1,7 +1,7 @@
 import { Settings2, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { saveCommunitySettings } from '../lib/api';
-import { FORMAT_KEYS, FORMAT_TERMS } from '../lib/terms';
+import { FORMAT_OPTIONS } from '../lib/terms';
 import type { AccessMode, ContestFormat, CurrentUser } from '../lib/types';
 
 interface Props {
@@ -25,7 +25,8 @@ export function WelcomeSetup({
   onError,
   onSuccess,
 }: Props) {
-  const [format, setFormat] = useState<ContestFormat>(initialFormat);
+  const normalizedInitial: ContestFormat = initialFormat === 'creative' ? 'creative' : 'poetry';
+  const [format, setFormat] = useState<ContestFormat>(normalizedInitial);
   const [accessMode, setAccessMode] = useState<AccessMode>(initialAccessMode);
   const [chatUrl, setChatUrl] = useState(initialChatUrl);
   const [saving, setSaving] = useState(false);
@@ -63,21 +64,26 @@ export function WelcomeSetup({
             Формат конкурса
           </p>
           <div className="grid gap-2">
-            {FORMAT_KEYS.map((f) => (
+            {FORMAT_OPTIONS.map((opt) => (
               <label
-                key={f}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition ${
-                  format === f ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                key={opt.value}
+                className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition ${
+                  format === opt.value
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
                 }`}
               >
                 <input
                   type="radio"
                   name="format"
-                  checked={format === f}
-                  onChange={() => setFormat(f)}
-                  className="h-4 w-4 accent-emerald-800"
+                  checked={format === opt.value}
+                  onChange={() => setFormat(opt.value)}
+                  className="mt-0.5 h-4 w-4 accent-emerald-800"
                 />
-                {FORMAT_TERMS[f].formatLabel}
+                <span>
+                  <span className="font-medium">{opt.label}</span>
+                  <span className="mt-0.5 block text-xs text-stone-500">{opt.hint}</span>
+                </span>
               </label>
             ))}
           </div>
