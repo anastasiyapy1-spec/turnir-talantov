@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { addReview, deletePoem, deleteReview, toggleLike } from '@/lib/api';
 import { buildShareText, formatMsk, medalForPlace, phaseOfGame } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
+import { parseGameTheme } from '@/lib/themeImage';
 import { shareResult } from '@/lib/vk';
 import type { CurrentUser, Game, PersonInfo, Poem } from '@/lib/types';
 
@@ -194,11 +195,32 @@ export function PoemCard({
         </div>
       </div>
 
-      <div className="px-5 py-4">
+            <div className="px-5 py-4">
         {poem.title && (
           <h3 className="mb-2 text-lg font-semibold leading-tight text-stone-900">{poem.title}</h3>
         )}
-        <p className="poem-text text-[15px] text-stone-800">{poem.body}</p>
+        {(() => {
+          const parsedWork = parseGameTheme(poem.body);
+          return (
+            <>
+              {parsedWork.imageUrl && (
+                <a
+                  href={parsedWork.imageUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mb-3 block overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
+                >
+                  <img
+                    src={parsedWork.imageUrl}
+                    alt={poem.title || `Работа №${poem.number}`}
+                    className="mx-auto max-h-96 w-full object-contain"
+                  />
+                </a>
+              )}
+              {parsedWork.title && <p className="poem-text text-[15px] text-stone-800">{parsedWork.title}</p>}
+            </>
+          );
+        })()}
       </div>
 
       {phase === 'results' && poem.author && (
