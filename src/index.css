@@ -15,6 +15,21 @@ body {
   font-family: 'Georgia', 'Times New Roman', serif;
 }
 
+html.theme-sunny body,
+html.theme-creative body {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html.theme-sunny body {
+  background-color: #fffbeb;
+  color: #451a03;
+}
+
+html.theme-creative body {
+  background-color: #faf5ff;
+  color: #2e1065;
+}
+
 html.dark body {
   background-color: #191d20;
   color: #f1f5f9;
@@ -27,6 +42,11 @@ html.dark body {
 .poem-text {
   @apply whitespace-pre-wrap leading-relaxed;
   font-family: 'Georgia', 'Times New Roman', serif;
+}
+
+html.theme-sunny .poem-text,
+html.theme-creative .poem-text {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 @keyframes fade-up {
@@ -61,6 +81,16 @@ html.dark body {
   @apply rounded-2xl border border-stone-200 bg-white shadow-sm transition-colors duration-200;
 }
 
+html.theme-sunny .card {
+  border-color: #fde68a;
+  background-color: #ffffff;
+}
+
+html.theme-creative .card {
+  border-color: #e9d5ff;
+  background-color: #ffffff;
+}
+
 html.dark .card {
   background-color: #23282d;
   border-color: #363e45;
@@ -70,6 +100,22 @@ html.dark .card {
   @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
+html.theme-sunny .btn-primary {
+  background-color: #ea580c;
+}
+
+html.theme-sunny .btn-primary:hover {
+  background-color: #c2410c;
+}
+
+html.theme-creative .btn-primary {
+  background-color: #7c3aed;
+}
+
+html.theme-creative .btn-primary:hover {
+  background-color: #6d28d9;
+}
+
 html.dark .btn-primary {
   background-color: #059669;
 }
@@ -77,9 +123,26 @@ html.dark .btn-primary {
 html.dark .btn-primary:hover {
   background-color: #047857;
 }
-
 .btn-secondary {
   @apply inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+html.theme-sunny .btn-secondary {
+  border-color: #fcd34d;
+  color: #78350f;
+}
+
+html.theme-sunny .btn-secondary:hover {
+  background-color: #fef3c7;
+}
+
+html.theme-creative .btn-secondary {
+  border-color: #d8b4fe;
+  color: #4c1d95;
+}
+
+html.theme-creative .btn-secondary:hover {
+  background-color: #f3e8ff;
 }
 
 html.dark .btn-secondary {
@@ -106,12 +169,65 @@ html.dark .btn-danger {
   @apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder-stone-400 transition focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20;
 }
 
+html.theme-sunny .input {
+  border-color: #fcd34d;
+}
+
+html.theme-creative .input {
+  border-color: #d8b4fe;
+}
+
 html.dark .input {
   background-color: #1c2024;
   border-color: #424b54;
   color: #f8fafc;
 }
 
+/* Тема Солнышко: яркие акценты */
+html.theme-sunny .bg-stone-50 {
+  background-color: #fffbeb !important;
+}
+html.theme-sunny .bg-emerald-800,
+html.theme-sunny .bg-emerald-900 {
+  background-color: #ea580c !important;
+}
+html.theme-sunny .bg-emerald-50,
+html.theme-sunny .bg-emerald-50\/40 {
+  background-color: #ffedd5 !important;
+}
+html.theme-sunny .text-emerald-800,
+html.theme-sunny .text-emerald-900,
+html.theme-sunny .text-emerald-950,
+html.theme-sunny .text-emerald-700 {
+  color: #c2410c !important;
+}
+html.theme-sunny .border-emerald-200 {
+  border-color: #fed7aa !important;
+}
+
+/* Тема Вдохновение: творческие сиреневые акценты */
+html.theme-creative .bg-stone-50 {
+  background-color: #faf5ff !important;
+}
+html.theme-creative .bg-emerald-800,
+html.theme-creative .bg-emerald-900 {
+  background-color: #7c3aed !important;
+}
+html.theme-creative .bg-emerald-50,
+html.theme-creative .bg-emerald-50\/40 {
+  background-color: #f3e8ff !important;
+}
+html.theme-creative .text-emerald-800,
+html.theme-creative .text-emerald-900,
+html.theme-creative .text-emerald-950,
+html.theme-creative .text-emerald-700 {
+  color: #6d28d9 !important;
+}
+html.theme-creative .border-emerald-200 {
+  border-color: #e9d5ff !important;
+}
+
+/* Ночная (тёмная) тема */
 html.dark .bg-stone-50,
 html.dark .bg-stone-50\/60,
 html.dark .bg-stone-50\/40 {
