@@ -436,7 +436,7 @@ export function App() {
       <Toast message={toast} onClose={() => setToast(null)} />
 
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 py-3 pl-4 pr-24 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
               <Feather className="h-4 w-4" />
@@ -466,44 +466,16 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {(groupId > 0 || testStandEntered) && (
-              <button
-                onClick={() => {
-                  setGroupId(0);
-                  setTestStandEntered(false);
-                  setTab('game');
-                  setViewedAuthor(null);
-                  setEditingPoem(null);
-                  setSubmitOpen(false);
-                }}
-                title="Переключить конкурс или сообщество"
-                className="font-ui inline-flex items-center gap-1 rounded-xl border border-stone-200 px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 text-emerald-700" />
-                <span className="hidden sm:inline">Сменить</span>
-              </button>
-            )}
+          {!isVkLaunch && (
             <button
-              onClick={() => void refresh()}
-              disabled={loading}
-              aria-label="Обновить"
-              title="Обновить"
-              className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+              onClick={handleLogout}
+              aria-label="Выйти"
+              title="Сменить аккаунт"
+              className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <LogOut className="h-4 w-4" />
             </button>
-            {!isVkLaunch && (
-              <button
-                onClick={handleLogout}
-                aria-label="Выйти"
-                title="Сменить аккаунт"
-                className="rounded-xl p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
         {(status === 'approved' || isSuperAdmin) && !showWelcomeSetup && !showConnectScreen && (
@@ -586,8 +558,39 @@ export function App() {
           </nav>
         )}
       </header>
+
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-4">
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {(groupId > 0 || testStandEntered) && (
+              <button
+                onClick={() => {
+                  setGroupId(0);
+                  setTestStandEntered(false);
+                  setTab('game');
+                  setViewedAuthor(null);
+                  setEditingPoem(null);
+                  setSubmitOpen(false);
+                }}
+                title="Переключить конкурс или сообщество"
+                className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 shadow-sm transition hover:bg-stone-100"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 text-emerald-700" />
+                Сменить
+              </button>
+            )}
+            <button
+              onClick={() => void refresh()}
+              disabled={loading}
+              aria-label="Обновить"
+              title="Обновить"
+              className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 shadow-sm transition hover:bg-stone-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Обновить
+            </button>
+          </div>
+
           <button
             onClick={toggleTheme}
             className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition hover:bg-stone-100"
