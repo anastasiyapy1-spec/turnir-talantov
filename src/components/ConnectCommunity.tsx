@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Feather,
   FlaskConical,
+  HelpCircle,
   ListFilter,
   Loader2,
   LogIn,
@@ -15,10 +16,11 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Trophy,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '../lib/api';
 import { formatMsk, phaseOfGame } from '../lib/phase';
 import { termsFor } from '../lib/terms';
@@ -149,9 +151,21 @@ export function ConnectCommunity({
   const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
   const [joinRef, setJoinRef] = useState('');
   const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  const participantRef = useRef<HTMLDivElement | null>(null);
+  const organizerRef = useRef<HTMLDivElement | null>(null);
 
   const toggleRole = (role: 'participant' | 'organizer') => {
     setOpenRole((prev) => (prev === role ? null : role));
+  };
+
+  const jumpToSection = (role: 'participant' | 'organizer') => {
+    setOpenRole(role);
+    window.setTimeout(() => {
+      const target = role === 'participant' ? participantRef.current : organizerRef.current;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
 
   const loadCatalog = useCallback(async () => {
@@ -240,7 +254,7 @@ export function ConnectCommunity({
 
   const handleLeaveContest = async (gid: number) => {
     if (leavingId !== null) return;
-    if (!confirm('Убрать этот конкурс из вашего списка? Ваши стихи и рецензии в истории сохранятся.')) return;
+    if (!confirm('Убрать этот конкурс из вашего списка? Ваши работы и рецензии в истории сохранятся.')) return;
     setLeavingId(gid);
     try {
       await leaveCommunity(vkId, gid);
@@ -362,8 +376,61 @@ export function ConnectCommunity({
   };
 
   return (
-    <div className="space-y-3.5">
-      <div className="card overflow-hidden border-emerald-200">
+    <div className="space-y-4">
+      <section className="overflow-hidden rounded-2xl bg-emerald-900 px-6 py-7 text-center text-white shadow-md">
+        <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-emerald-100 ring-1 ring-white/20">
+          <Trophy className="h-6 w-6" />
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Турнир талантов</h1>
+        <p className="font-ui mx-auto mt-2.5 max-w-md text-xs leading-relaxed text-white/90 sm:text-sm">
+          Площадка честных творческих конкурсов ВКонтакте. Делитесь стихами, рассказами, фотографиями и рисунками, голосуйте за лучшие работы инкогнито и собирайте свой творческий сборник.
+        </p>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => jumpToSection('participant')}
+            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-stone-900 shadow-sm transition hover:bg-stone-100"
+          >
+            <Users className="h-3.5 w-3.5 text-emerald-800" />
+            Турниры и участие
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpToSection('organizer')}
+            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/30 transition hover:bg-black/30"
+          >
+            <Feather className="h-3.5 w-3.5 text-amber-300" />
+            Организаторам
+          </button>
+          <button
+            type="button"
+            onClick={() => setAboutOpen((prev) => !prev)}
+            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-black/25 px-3.5 py-2 text-xs font-medium text-white/90 ring-1 ring-white/20 transition hover:bg-black/35"
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-amber-200" />
+            Как всё устроено
+          </button>
+        </div>
+
+        {aboutOpen && (
+          <div className="font-ui mx-auto mt-4 max-w-md rounded-xl bg-black/25 p-4 text-left text-xs text-white ring-1 ring-white/20">
+            <p className="font-semibold text-white">Три шага каждого турнира:</p>
+            <ul className="mt-2 space-y-1.5 text-white/90">
+              <li>
+                <span className="font-semibold text-amber-300">1. Приём работ инкогнито:</span> авторы отправляют стихи, прозу, фото или рисунки по теме выпуска — имена скрыты.
+              </li>
+              <li>
+                <span className="font-semibold text-amber-300">2. Тайное голосование:</span> участники читают, смотрят, голосуют сердцем и оставляют анонимные рецензии.
+              </li>
+              <li>
+                <span className="font-semibold text-amber-300">3. Итоги и сборник:</span> имена раскрываются, определяются победители, а все работы сохраняются в личный сборник автора.
+              </li>
+            </ul>
+          </div>
+        )}
+      </section>
+      <div ref={participantRef} className="card overflow-hidden border-emerald-200">
         <button
           type="button"
           onClick={() => toggleRole('participant')}
@@ -463,7 +530,8 @@ export function ConnectCommunity({
           </div>
         )}
       </div>
-      <div className="card overflow-hidden border-stone-200">
+
+      <div ref={organizerRef} className="card overflow-hidden border-stone-200">
         <button
           type="button"
           onClick={() => toggleRole('organizer')}
@@ -570,40 +638,3 @@ export function ConnectCommunity({
             </div>
 
             <div className="mt-4 border-t border-stone-100 pt-4 text-center">
-              <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
-              <a
-                href={CREATE_GROUP_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
-              >
-                <PlusCircle className="h-4 w-4 text-emerald-700" />
-                Создать сообщество в ВК
-                <ExternalLink className="h-3.5 w-3.5 text-stone-400" />
-              </a>
-              <p className="font-ui mt-1.5 text-[11px] text-stone-400">
-                Создайте группу за 1 минуту, вернитесь сюда и нажмите «Выбрать моё сообщество в ВК».
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {isSuperAdmin && (
-        <div className="card border-amber-200 bg-amber-50/40 p-4">
-          <p className="font-ui mb-2.5 text-xs font-medium text-amber-900">Режим владельца платформы</p>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={onOpenTestStand} className="btn-secondary flex-1 text-xs">
-              <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
-              Тестовый стенд (группа 0)
-            </button>
-            <button onClick={onOpenPlatform} className="btn-secondary flex-1 text-xs">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-700" />
-              Пульт платформы
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
