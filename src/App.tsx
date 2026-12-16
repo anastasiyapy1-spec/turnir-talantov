@@ -615,6 +615,7 @@ export function App() {
           </div>
         ) : showConnectScreen ? (
           <ConnectCommunity
+             vkId={user.vk_id}
             isSuperAdmin={isSuperAdmin}
             onConnected={async (newGroupId) => {
               await ensureMembership(user.vk_id, newGroupId, true);
