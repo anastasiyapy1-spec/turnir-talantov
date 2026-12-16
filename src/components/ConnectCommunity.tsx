@@ -638,3 +638,40 @@ export function ConnectCommunity({
             </div>
 
             <div className="mt-4 border-t border-stone-100 pt-4 text-center">
+              <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
+              <a
+                href={CREATE_GROUP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
+              >
+                <PlusCircle className="h-4 w-4 text-emerald-700" />
+                Создать сообщество в ВК
+                <ExternalLink className="h-3.5 w-3.5 text-stone-400" />
+              </a>
+              <p className="font-ui mt-1.5 text-[11px] text-stone-400">
+                Создайте группу за 1 минуту, вернитесь сюда и нажмите «Выбрать моё сообщество в ВК».
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {isSuperAdmin && (
+        <div className="card border-amber-200 bg-amber-50/40 p-4">
+          <p className="font-ui mb-2.5 text-xs font-medium text-amber-900">Режим владельца платформы</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onOpenTestStand} className="btn-secondary flex-1 text-xs">
+              <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
+              Тестовый стенд (группа 0)
+            </button>
+            <button onClick={onOpenPlatform} className="btn-secondary flex-1 text-xs">
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-700" />
+              Пульт платформы
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
