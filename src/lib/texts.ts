@@ -56,8 +56,8 @@ export function buildResultsText(
   parts.push(
     [
       'Мы приглашаем авторов присоединиться к нашей дружной команде!',
-      `Следите за анонсами новых выпусков конкурса в нашем сообществе.`,
-      `Принять участие можно в приложении «Турнир талантов».`,
+      'Следите за анонсами новых выпусков конкурса в нашем сообществе.',
+      'Принять участие можно в приложении «Турнир талантов».',
     ].join('\n')
   );
   return parts.join('\n').trim();
@@ -79,16 +79,55 @@ export function buildPersonalCollectionText(
   return parts.join('\n').trim();
 }
 
+export interface InvitationExtra {
+  communityName?: string;
+  organizerName?: string;
+}
+
 export function buildInvitationText(
-  game: { number: number; theme: string; submission_deadline: string; format?: ContestFormat; max_poems_per_author?: number },
-  _appHref?: string
+  game: {
+    number: number;
+    theme: string;
+    submission_deadline: string;
+    voting_deadline?: string;
+    format?: ContestFormat;
+    max_poems_per_author?: number;
+    is_kids_contest?: boolean;
+  },
+  appHref?: string,
+  extra?: InvitationExtra
 ): string {
+  const t = termsFor(game.format);
   const maxWorks = game.max_poems_per_author ?? 3;
-  return [
-    `🖋 Стартовал ${game.number} выпуск конкурса «Турнир талантов»!`,
-    `Тема: «${game.theme}»`,
-    `Приём работ открыт до ${formatMsk(game.submission_deadline)} МСК.`,
-    `Отправляйте от 1 до ${maxWorks} произведений прямо в приложении по кнопке ниже 👇`,
-    'Ждём ваши работы и вдохновения! ✨',
-  ].join('\n');
+  const lines: string[] = [
+    `🏆 Приглашаем в ${game.number} выпуск конкурса «Турнир талантов»!`,
+  ];
+
+  if (extra?.communityName) {
+    lines.push(`Сообщество: ${extra.communityName}`);
+  }
+  if (extra?.organizerName) {
+    lines.push(`Организатор: ${extra.organizerName}`);
+  }
+
+  lines.push(`Формат: ${t.formatLabel}`);
+  lines.push(`Тема конкурса: «${game.theme}»`);
+  lines.push(`Приём работ до ${formatMsk(game.submission_deadline)} МСК.`);
+  if (game.voting_deadline) {
+    lines.push(`Голосование и подведение итогов до ${formatMsk(game.voting_deadline)} МСК.`);
+  }
+
+  if (game.is_kids_contest) {
+    lines.push(
+      'Важно: это детский конкурс — при входе выберите вашего ребёнка из списка группы. От каждого ребёнка могут проголосовать не более 2 представителей семьи (родители, бабушка, опекун), голосовать за работу своего ребёнка нельзя.'
+    );
+  } else {
+    lines.push(`Отправляйте от 1 до ${maxWorks} работ прямо в приложении.`);
+  }
+
+  if (appHref) {
+    lines.push(`Перейти в конкурс: ${appHref}`);
+  }
+
+  return lines.join('\n');
 }
