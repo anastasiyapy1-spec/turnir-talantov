@@ -439,3 +439,5 @@ export const getSuperAdminDashboard = superAdminDashboard;
 export const superAdminGrantPlan = superAdminSetSubscription;
 export const superAdminSetPromocodeActive = superAdminTogglePromocode;
 export const clearAppErrors = superAdminClearErrors;
+export const superAdminResetTrial = (vkId: string, groupId: number) =>
+  rpc('super_admin_reset_trial', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось сбросить пробный период');
