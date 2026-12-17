@@ -1,4 +1,4 @@
-import { AlertTriangle, Building2, CheckCircle2, Crown, Plus, RefreshCw, RotateCcw, ShieldCheck, Ticket, Users } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, Crown, Eye, Plus, RefreshCw, RotateCcw, ShieldCheck, Ticket, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   getSuperAdminDashboard,
@@ -11,6 +11,7 @@ import type { SuperAdminDashboard } from '../lib/types';
 
 interface Props {
   vkId: string;
+  onInspectGroup?: (targetGroupId: number) => void;
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
 }
@@ -36,7 +37,7 @@ function formatDate(iso: string | null): string {
   return `${dd}.${mm}.${d.getFullYear()}`;
 }
 
-export function SuperAdminPanel({ vkId, onError, onSuccess }: Props) {
+export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Props) {
   const [data, setData] = useState<SuperAdminDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -393,6 +394,16 @@ export function SuperAdminPanel({ vkId, onError, onSuccess }: Props) {
                   >
                     +1 год Фестиваль
                   </button>
+                                  {onInspectGroup && c.vk_group_id > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onInspectGroup(c.vk_group_id)}
+                      className="btn-primary px-2.5 py-1 text-xs"
+                    >
+                      <Eye className="h-3 w-3" />
+                      Войти (просмотр)
+                    </button>
+                  )}
                   {c.chief_admin && (
                     <button
                       onClick={() => handleResetTrial(c.chief_admin!.vk_id)}
