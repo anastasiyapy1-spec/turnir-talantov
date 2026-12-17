@@ -1,3 +1,4 @@
+import bridge from '@vkontakte/vk-bridge';
 import {
   ArrowRight,
   Building2,
@@ -14,13 +15,14 @@ import {
   LogIn,
   PlusCircle,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
   Trophy,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '../lib/api';
 import { formatMsk, phaseOfGame } from '../lib/phase';
 import { termsFor } from '../lib/terms';
@@ -93,7 +95,6 @@ function parseGroupIdInput(raw: string): number {
   }
   return 0;
 }
-
 function describeGameStatus(lastGame: CommunityCatalogItem['last_game']): { label: string; tone: 'green' | 'amber' | 'stone' } {
   if (!lastGame) {
     return { label: 'Ожидает старта выпуска', tone: 'stone' };
@@ -119,6 +120,7 @@ function describeGameStatus(lastGame: CommunityCatalogItem['last_game']): { labe
   }
   return { label: `Итоги подведены ${formatMsk(lastGame.voting_deadline)}`, tone: 'stone' };
 }
+
 interface Props {
   vkId: string;
   isSuperAdmin: boolean;
@@ -153,21 +155,9 @@ export function ConnectCommunity({
   const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
 
-  const participantRef = useRef<HTMLDivElement | null>(null);
-  const organizerRef = useRef<HTMLDivElement | null>(null);
-
   const toggleRole = (role: 'participant' | 'organizer') => {
     setOpenRole((prev) => (prev === role ? null : role));
   };
-
-  const jumpToSection = (role: 'participant' | 'organizer') => {
-    setOpenRole(role);
-    window.setTimeout(() => {
-      const target = role === 'participant' ? participantRef.current : organizerRef.current;
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  };
-
   const loadCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     try {
@@ -270,11 +260,19 @@ export function ConnectCommunity({
   const handleJoinByLink = async () => {
     const gid = parseGroupIdInput(joinRef);
     if (gid <= 0) {
-      onError('Вставьте ссылку-приглашение в игру или ID сообщества (например, 123456789)');
+      onError('Вставьте ссылку-приглашение в конкурс или ID сообщества (например, 123456789)');
       return;
     }
     setJoinRef('');
     await handleOpenGroup(gid, false);
+  };
+
+  const handleAddShortcut = async () => {
+    try {
+      await bridge.send('VKWebAppAddToHomeScreen');
+    } catch {
+      onError('Добавление ярлыка доступно в мобильном приложении ВКонтакте (или через меню браузера «На экран Домой»).');
+    }
   };
   const renderContestCard = (
     item: CommunityCatalogItem,
@@ -374,7 +372,6 @@ export function ConnectCommunity({
       </div>
     );
   };
-
   return (
     <div className="space-y-4">
       <section className="overflow-hidden rounded-2xl bg-emerald-900 px-6 py-7 text-center text-white shadow-md">
@@ -389,39 +386,31 @@ export function ConnectCommunity({
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => jumpToSection('participant')}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-stone-900 shadow-sm transition hover:bg-stone-100"
-          >
-            <Users className="h-3.5 w-3.5 text-emerald-800" />
-            Турниры и участие
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToSection('organizer')}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/30 transition hover:bg-black/30"
-          >
-            <Feather className="h-3.5 w-3.5 text-amber-300" />
-            Организаторам
-          </button>
-          <button
-            type="button"
             onClick={() => setAboutOpen((prev) => !prev)}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-black/25 px-3.5 py-2 text-xs font-medium text-white/90 ring-1 ring-white/20 transition hover:bg-black/35"
+            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/25 transition hover:bg-white/25"
           >
             <HelpCircle className="h-3.5 w-3.5 text-amber-200" />
             Как всё устроено
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleAddShortcut()}
+            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-stone-900 shadow-sm transition hover:bg-stone-100"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-emerald-800" />
+            Ярлык на рабочий стол
           </button>
         </div>
 
         {aboutOpen && (
           <div className="font-ui mx-auto mt-4 max-w-md rounded-xl bg-black/25 p-4 text-left text-xs text-white ring-1 ring-white/20">
-            <p className="font-semibold text-white">Три шага каждого турнира:</p>
+            <p className="font-semibold text-white">Три шага каждого конкурса:</p>
             <ul className="mt-2 space-y-1.5 text-white/90">
               <li>
                 <span className="font-semibold text-amber-300">1. Приём работ инкогнито:</span> авторы отправляют стихи, прозу, фото или рисунки по теме выпуска — имена скрыты.
               </li>
               <li>
-                <span className="font-semibold text-amber-300">2. Тайное голосование:</span> участники читают, смотрят, голосуют сердцем и оставляют анонимные рецензии.
+                <span className="font-semibold text-amber-300">2. Тайное голосование:</span> участники читают, смотрят, голосуют за понравившиеся работы и оставляют анонимные рецензии.
               </li>
               <li>
                 <span className="font-semibold text-amber-300">3. Итоги и сборник:</span> имена раскрываются, определяются победители, а все работы сохраняются в личный сборник автора.
@@ -430,7 +419,8 @@ export function ConnectCommunity({
           </div>
         )}
       </section>
-      <div ref={participantRef} className="card overflow-hidden border-emerald-200">
+
+      <div className="card overflow-hidden border-emerald-200">
         <button
           type="button"
           onClick={() => toggleRole('participant')}
@@ -449,7 +439,7 @@ export function ConnectCommunity({
                   </span>
                 )}
               </span>
-              <span className="font-ui block text-xs text-stone-500">Мои конкурсы, открытые игры и вход по приглашению</span>
+              <span className="font-ui block text-xs text-stone-500">Мои конкурсы, открытые конкурсы и вход по приглашению</span>
             </span>
           </span>
           {openRole === 'participant' ? (
@@ -530,8 +520,7 @@ export function ConnectCommunity({
           </div>
         )}
       </div>
-
-      <div ref={organizerRef} className="card overflow-hidden border-stone-200">
+      <div className="card overflow-hidden border-stone-200">
         <button
           type="button"
           onClick={() => toggleRole('organizer')}
@@ -592,7 +581,7 @@ export function ConnectCommunity({
               </p>
               <p className="font-ui flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-                Вы автоматически станете главным организатором турнира в своей группе
+                Вы автоматически станете главным организатором конкурса в своей группе
               </p>
             </div>
 
