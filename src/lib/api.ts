@@ -95,6 +95,7 @@ export async function getAppState(vkId: string, groupId: number): Promise<AppSta
           allow_disable_reviews: gameRaw.allow_disable_reviews === true,
           max_poems_per_author: gameRaw.max_poems_per_author ? Number(gameRaw.max_poems_per_author) : 3,
           is_kids_contest: gameRaw.is_kids_contest === true,
+          subscribers_only: gameRaw.subscribers_only === true,
         }
       : null,
     phase: (data.phase as AppState['phase']) ?? 'no_game',
@@ -221,7 +222,8 @@ export const createGame = (
   maxPoems: number = 3,
   submissionDeadline: string | null = null,
   votingDeadline: string | null = null,
-  isKidsContest: boolean = false
+  isKidsContest: boolean = false,
+  subscribersOnly: boolean = false
 ) =>
   rpc(
     'create_game',
@@ -237,6 +239,7 @@ export const createGame = (
       p_submission_deadline: submissionDeadline,
       p_voting_deadline: votingDeadline,
       p_is_kids: isKidsContest,
+      p_subscribers_only: subscribersOnly,
     },
     'Не удалось создать конкурс'
   );
@@ -288,6 +291,11 @@ export const adminAddReviewAs = (
 export const listArchive = (vkId: string, groupId: number) =>
   rpc<ArchiveGame[]>('list_archive', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить архив');
 
+export const listGamesArchive = listArchive;
+
+export const deleteGame = (vkId: string, groupId: number, gameId: string) =>
+  rpc('delete_game', { p_vk_id: vkId, p_vk_group_id: groupId, p_game_id: gameId }, 'Не удалось удалить выпуск');
+
 export const getAuthorCollection = (vkId: string, groupId: number, authorVkId: string) =>
   rpc<CollectionGame[]>(
     'get_author_collection',
@@ -321,8 +329,19 @@ export const redeemPromocode = (vkId: string, groupId: number, code: string) =>
     'Не удалось активировать промокод'
   );
 
+export const applyPromocode = redeemPromocode;
+
+export const activateTestSubscription = (vkId: string, groupId: number, plan: SubscriptionPlan = 'premium', days: number = 30) =>
+  rpc(
+    'super_admin_set_subscription',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_plan: plan, p_days: days },
+    'Не удалось активировать тестовый тариф'
+  );
+
 export const superAdminDashboard = (vkId: string) =>
   rpc<SuperAdminDashboard>('super_admin_dashboard', { p_vk_id: vkId }, 'Не удалось загрузить пульт платформы');
+
+export const getSuperAdminDashboard = superAdminDashboard;
 
 export const superAdminSetSubscription = (
   vkId: string,
@@ -335,6 +354,11 @@ export const superAdminSetSubscription = (
     { p_vk_id: vkId, p_vk_group_id: groupId, p_plan: plan, p_days: days },
     'Не удалось изменить тариф'
   );
+
+export const superAdminGrantPlan = superAdminSetSubscription;
+
+export const superAdminResetTrial = (vkId: string, targetVkId: string) =>
+  rpc('super_admin_reset_trial', { p_vk_id: vkId, p_target_vk_id: targetVkId }, 'Не удалось сбросить пробный период');
 
 export const superAdminCreatePromocode = (
   vkId: string,
@@ -358,8 +382,12 @@ export const superAdminCreatePromocode = (
 export const superAdminTogglePromocode = (vkId: string, code: string, active: boolean) =>
   rpc('super_admin_toggle_promocode', { p_vk_id: vkId, p_code: code, p_active: active }, 'Не удалось обновить промокод');
 
+export const superAdminSetPromocodeActive = superAdminTogglePromocode;
+
 export const superAdminClearErrors = (vkId: string) =>
   rpc('super_admin_clear_errors', { p_vk_id: vkId }, 'Не удалось очистить журнал');
+
+export const clearAppErrors = superAdminClearErrors;
 
 export interface CommunityCatalogItem {
   vk_group_id: number;
@@ -421,23 +449,3 @@ export const selectMyChild = (vkId: string, groupId: number, childId: string, re
 
 export const adminAddChildPoem = (vkId: string, groupId: number, childId: string, title: string, body: string) =>
   rpc('admin_add_child_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_title: title, p_body: body }, 'Не удалось загрузить работу');
-export const applyPromocode = (vkId: string, groupId: number, code: string) =>
-  rpc<{ plan: SubscriptionPlan; expires_at: string }>(
-    'redeem_promocode',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_code: code },
-    'Не удалось активировать промокод'
-  );
-
-export const activateTestSubscription = (vkId: string, groupId: number, plan: SubscriptionPlan, days: number) =>
-  rpc(
-    'super_admin_set_subscription',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_plan: plan, p_days: days },
-    'Не удалось активировать тестовый тариф'
-  );
-export const listGamesArchive = listArchive;
-export const getSuperAdminDashboard = superAdminDashboard;
-export const superAdminGrantPlan = superAdminSetSubscription;
-export const superAdminSetPromocodeActive = superAdminTogglePromocode;
-export const clearAppErrors = superAdminClearErrors;
-export const superAdminResetTrial = (vkId: string, groupId: number) =>
-  rpc('super_admin_reset_trial', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось сбросить пробный период');
