@@ -59,6 +59,7 @@ export interface Game {
   allow_disable_reviews: boolean;
   max_poems_per_author?: number;
   is_kids_contest?: boolean;
+  subscribers_only?: boolean;
 }
 
 export type Phase = 'no_game' | 'submission' | 'voting' | 'results';
@@ -161,10 +162,10 @@ export function statusLabel(status: MemberStatus): string {
   switch (status) {
     case 'approved':
       return 'Одобрен';
-    case 'rejected':
-      return 'Отклонён';
-    default:
+    case 'pending':
       return 'Ожидает одобрения';
+    default:
+      return 'Заблокирован';
   }
 }
 
