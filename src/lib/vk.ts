@@ -300,3 +300,42 @@ export async function sendText(text: string): Promise<'shared' | 'copied'> {
   await navigator.clipboard.writeText(text);
   return 'copied';
 }
+export async function checkIsGroupMember(groupId: number, userVkId: string): Promise<boolean> {
+  if (groupId <= 0 || !/^\d+$/.test(userVkId)) return true;
+  const ok = await initVkBridge();
+  if (!ok) return true;
+
+  const appIdRaw = new URLSearchParams(window.location.search).get('vk_app_id');
+  const appId = appIdRaw && /^\d+$/.test(appIdRaw) ? Number(appIdRaw) : 54945253;
+
+  try {
+    const tokenRes = await withTimeout(
+      bridge.send('VKWebAppGetAuthToken', {
+        app_id: appId,
+        scope: '',
+      }),
+      2000
+    );
+    const accessToken = tokenRes?.access_token;
+    if (!accessToken) return true;
+
+    const apiRes = await withTimeout(
+      bridge.send('VKWebAppCallAPIMethod', {
+        method: 'groups.isMember',
+        params: {
+          group_id: String(groupId),
+          user_id: userVkId,
+          v: '5.199',
+          access_token: accessToken,
+        },
+      }),
+      2000
+    );
+    const resp = (apiRes as { response?: number | { member?: number } })?.response;
+    if (typeof resp === 'number') return resp === 1;
+    if (resp && typeof resp === 'object' && typeof resp.member === 'number') return resp.member === 1;
+    return true;
+  } catch {
+    return true;
+  }
+}
