@@ -434,3 +434,4 @@ export const activateTestSubscription = (vkId: string, groupId: number, plan: Su
     { p_vk_id: vkId, p_vk_group_id: groupId, p_plan: plan, p_days: days },
     'Не удалось активировать тестовый тариф'
   );
+export const listGamesArchive = listArchive;
