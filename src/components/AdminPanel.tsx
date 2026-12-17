@@ -118,11 +118,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const childFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [approveRef, setApproveRef] = useState('');
-
   const [addAuthorRef, setAddAuthorRef] = useState('');
   const [addTitle, setAddTitle] = useState('');
   const [addBody, setAddBody] = useState('');
-
   const [readerRef, setReaderRef] = useState('');
   const [readerPoemNumber, setReaderPoemNumber] = useState(1);
   const [readerReviewBody, setReaderReviewBody] = useState('');
@@ -131,153 +129,136 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const toggleSection = (key: Exclude<AdminSection, null>) => {
     setOpenSection((prev) => (prev === key ? null : key));
   };
+import {
+  Baby,
+  Ban,
+  BookOpen,
+  CalendarPlus,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Crown,
+  Download,
+  ExternalLink,
+  Heart,
+  ImagePlus,
+  Loader2,
+  MessageSquarePlus,
+  Send,
+  Settings,
+  Share2,
+  Shield,
+  ShieldOff,
+  Trash2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  adminAddChildPoem,
+  adminAddChildrenBulk,
+  adminAddPoem,
+  adminAddReviewAs,
+  adminDeleteChild,
+  adminToggleLikeAs,
+  adminUnlinkRepresentative,
+  approveByVkId,
+  approveUser,
+  blockUser,
+  createGame,
+  getCommunitySettings,
+  getSubscriptionState,
+  listChildren,
+  listUsers,
+  rejectUser,
+  saveCommunitySettings,
+  setRole,
+} from '@/lib/api';
+import type { CommunityChild, SubscriptionState } from '@/lib/api';
+import { FORMAT_OPTIONS, termsFor } from '@/lib/terms';
+import { buildAnthologyText, buildInvitationText, buildResultsListText, buildResultsText } from '@/lib/texts';
+import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
+import { displayName, roleLabel, statusLabel } from '@/lib/types';
+import type { AccessMode, AdminUserRow, ContestFormat, CurrentUser, Game, Phase, Poem } from '@/lib/types';
+import { sendText, shareResult, shareToChat } from '@/lib/vk';
+import { SubscriptionBlock } from './SubscriptionBlock';
 
-  const cleanCurrentGame = currentGame
-    ? { ...currentGame, theme: parseGameTheme(currentGame.theme).title }
-    : null;
+const APP_BASE_URL = ['https://vk.ru', 'app54945253'].join('/');
+const VK_PROFILE_BASE = ['https://vk.com', 'id'].join('/');
 
-  useEffect(() => {
-    if (currentGame) setGameNumber(currentGame.number + 1);
-  }, [currentGame]);
+interface Props {
+  user: CurrentUser;
+  groupId: number;
+  currentGame: Game | null;
+  phase: Phase;
+  poems: Poem[];
+  onRefresh: () => void;
+  onError: (message: string) => void;
+  onSuccess: (message: string) => void;
+}
 
-  const loadSubscription = useCallback(async () => {
-    try {
-      const sub = await getSubscriptionState(user.vk_id, groupId);
-      setSubscription(sub);
-    } catch {
-      /* ignore */
-    }
-  }, [user.vk_id, groupId]);
+type AdminSection = 'settings' | 'tools' | 'create' | 'kids' | 'members' | null;
 
-  const loadSettings = useCallback(async () => {
-    try {
-      const settings = await getCommunitySettings(user.vk_id, groupId);
-      if (settings) {
-        setFormat(settings.format);
-        setGameFormat(settings.format);
-        setAccessMode(settings.access_mode);
-        setGameAccessMode(settings.access_mode);
-        setChatUrl(settings.chat_url);
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [user.vk_id, groupId]);
+function formatEndDate(iso: string): string {
+  const d = new Date(iso);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}.${mm}.${d.getFullYear()}`;
+}
 
-  const loadChildrenList = useCallback(async () => {
-    try {
-      const list = await listChildren(user.vk_id, groupId);
-      setChildrenList(list);
-    } catch {
-      /* ignore */
-    }
-  }, [user.vk_id, groupId]);
+export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh, onError, onSuccess }: Props) {
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      setUsers(await listUsers(user.vk_id, groupId));
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Ошибка загрузки списка');
-    } finally {
-      setLoading(false);
-    }
-  }, [user.vk_id, groupId, onError]);
+  const [subscription, setSubscription] = useState<SubscriptionState | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallMessage, setPaywallMessage] = useState('');
 
-  useEffect(() => {
-    void loadUsers();
-    void loadSettings();
-    void loadSubscription();
-    void loadChildrenList();
-  }, [loadUsers, loadSettings, loadSubscription, loadChildrenList]);
+  const [format, setFormat] = useState<ContestFormat>('poetry');
+  const [accessMode, setAccessMode] = useState<AccessMode>('closed');
+  const [chatUrl, setChatUrl] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
 
-  const isFestival = subscription?.effective_plan === 'premium';
+  const [gameNumber, setGameNumber] = useState(() => (currentGame ? currentGame.number + 1 : 1));
+  const [theme, setTheme] = useState('');
+  const [themeImageData, setThemeImageData] = useState('');
+  const [processingImg, setProcessingImg] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleSaveSettings = async () => {
-    if (savingSettings) return;
-    setSavingSettings(true);
-    try {
-      await saveCommunitySettings(user.vk_id, groupId, format, accessMode, chatUrl.trim());
-      onSuccess('Ссылка сообщества сохранена');
-      onRefresh();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Ошибка сохранения');
-    } finally {
-      setSavingSettings(false);
-    }
-  };
+  const [gameFormat, setGameFormat] = useState<ContestFormat>('poetry');
+  const [gameAccessMode, setGameAccessMode] = useState<AccessMode>('closed');
+  const [isKidsContest, setIsKidsContest] = useState(false);
+  const [allowDisableReviews, setAllowDisableReviews] = useState(true);
+  const [maxPoemsPerAuthor, setMaxPoemsPerAuthor] = useState<number>(3);
+  const [submissionDeadline, setSubmissionDeadline] = useState('');
+  const [votingDeadline, setVotingDeadline] = useState('');
+  const [creating, setCreating] = useState(false);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setProcessingImg(true);
-    try {
-      const compressed = await compressImageFile(file);
-      setThemeImageData(compressed);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Не удалось прикрепить картинку');
-    } finally {
-      setProcessingImg(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
+  const [childrenList, setChildrenList] = useState<CommunityChild[]>([]);
+  const [bulkChildrenText, setBulkChildrenText] = useState('');
+  const [selectedChildForWork, setSelectedChildForWork] = useState('');
+  const [childWorkTitle, setChildWorkTitle] = useState('');
+  const [childWorkComment, setChildWorkComment] = useState('');
+  const [childWorkImage, setChildWorkImage] = useState('');
+  const [processingChildImg, setProcessingChildImg] = useState(false);
+  const childFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleChildFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setProcessingChildImg(true);
-    try {
-      const compressed = await compressImageFile(file, 1000, 0.8);
-      setChildWorkImage(compressed);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Не удалось прикрепить фото работы');
-    } finally {
-      setProcessingChildImg(false);
-      if (childFileInputRef.current) childFileInputRef.current.value = '';
-    }
-  };
+  const [approveRef, setApproveRef] = useState('');
+  const [addAuthorRef, setAddAuthorRef] = useState('');
+  const [addTitle, setAddTitle] = useState('');
+  const [addBody, setAddBody] = useState('');
+  const [readerRef, setReaderRef] = useState('');
+  const [readerPoemNumber, setReaderPoemNumber] = useState(1);
+  const [readerReviewBody, setReaderReviewBody] = useState('');
 
-  const handleCreateGame = async () => {
-    if (!theme.trim() || creating || processingImg) return;
-    setCreating(true);
-    try {
-      const subIso = isFestival && submissionDeadline ? new Date(submissionDeadline).toISOString() : null;
-      const voteIso = isFestival && votingDeadline ? new Date(votingDeadline).toISOString() : null;
-      const fullTheme = encodeGameTheme(theme, themeImageData);
-
-      await createGame(
-        user.vk_id,
-        groupId,
-        gameNumber,
-        fullTheme,
-        allowDisableReviews,
-        gameFormat,
-        gameAccessMode,
-        isFestival ? maxPoemsPerAuthor : 3,
-        subIso,
-        voteIso,
-        isKidsContest
-      );
-      setFormat(gameFormat);
-      setAccessMode(gameAccessMode);
-      setTheme('');
-      setThemeImageData('');
-      setSubmissionDeadline('');
-      setVotingDeadline('');
-      onSuccess(`Выпуск №${gameNumber} создан`);
-      void loadSubscription();
-      onRefresh();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Ошибка создания';
-      if (msg.includes('SUBSCRIPTION_REQUIRED')) {
-        setPaywallMessage(msg.replace(/^.*?SUBSCRIPTION_REQUIRED:\s*/, ''));
-        setPaywallOpen(true);
-      } else {
-        onError(msg);
-      }
-    } finally {
-      setCreating(false);
-    }
+  const [openSection, setOpenSection] = useState<AdminSection>('create');
+  const toggleSection = (key: Exclude<AdminSection, null>) => {
+    setOpenSection((prev) => (prev === key ? null : key));
   };
   const runAction = async (fn: () => Promise<void>, successMessage?: string) => {
     if (busy) return;
@@ -437,7 +418,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     }
     return subscription.can_create_game ? 'Пробный (1 выпуск)' : 'Пробный исчерпан';
   })();
-
   return (
     <div className="space-y-4">
       <SubscriptionBlock
@@ -539,8 +519,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 </button>
               ) : (
                 <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-                  <img
-                    src={themeImageData}
                   <img
                     src={themeImageData}
                     alt="Картинка к теме выпуска"
@@ -697,9 +675,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
             <Baby className="h-4 w-4 text-amber-600" />
             Список воспитанников и работы детей
-            {(childrenList?.length ?? 0) > 0 && (
+            {childrenList.length > 0 && (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                {childrenList?.length}
+                {childrenList.length}
               </span>
             )}
           </span>
@@ -708,7 +686,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
         {openSection === 'kids' && (
           <div className="space-y-4 border-t border-stone-100 p-5">
-            {cleanCurrentGame && phase === 'submission' && (childrenList?.length ?? 0) > 0 && (
+            {cleanCurrentGame && phase === 'submission' && childrenList.length > 0 && (
               <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
                 <p className="font-ui text-xs font-semibold text-emerald-950">
                   Загрузить работу ребёнка в выпуск №{cleanCurrentGame.number}
@@ -719,7 +697,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   className="input bg-white text-xs"
                 >
                   <option value="">— Выберите ребёнка из списка —</option>
-                  {(childrenList ?? []).map((c) => (
+                  {childrenList.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.child_name}
                     </option>
@@ -800,12 +778,12 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               </button>
             </div>
 
-            {(childrenList?.length ?? 0) > 0 && (
+            {childrenList.length > 0 && (
               <div className="space-y-2 border-t border-stone-100 pt-3">
                 <p className="font-ui text-xs font-medium text-stone-500">
-                  Список группы ({childrenList?.length}) и представители семьи:
+                  Список группы ({childrenList.length}) и представители семьи:
                 </p>
-                {(childrenList ?? []).map((child) => (
+                {childrenList.map((child) => (
                   <div key={child.id} className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-ui font-semibold text-stone-900">
@@ -961,7 +939,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   </div>
                 </div>
               )}
-
               {phase === 'submission' && !cleanCurrentGame.is_kids_contest && (
                 <div className="space-y-2 border-t border-stone-100 pt-3">
                   <p className="font-ui text-xs font-medium text-stone-500">Добавить работу за участника</p>
