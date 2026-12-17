@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ImagePlus, Loader2, PenLine, Send, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, PenLine, Send, Trash2 } from 'lucide-react';
 import { submitPoem, updatePoem } from '@/lib/api';
 import { termsFor } from '@/lib/terms';
 import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
@@ -44,6 +44,7 @@ export function SubmitPoemForm({
   const [imageData, setImageData] = useState(initialParsed.imageUrl ?? '');
   const [processingImg, setProcessingImg] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const [reviewsDisabled, setReviewsDisabled] = useState(editing?.reviewsDisabled ?? defaultReviewsDisabled);
   const [saving, setSaving] = useState(false);
   const remaining = maxPerAuthor - myCount;
@@ -70,6 +71,7 @@ export function SubmitPoemForm({
     } finally {
       setProcessingImg(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+      if (cameraInputRef.current) cameraInputRef.current.value = '';
     }
   };
 
@@ -132,16 +134,35 @@ export function SubmitPoemForm({
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
             {!imageData ? (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={processingImg}
-                className="btn-secondary w-full justify-center border-dashed py-6 text-sm"
-              >
-                {processingImg ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5 text-emerald-700" />}
-                {processingImg ? 'Обрабатываем изображение…' : 'Выбрать фото или рисунок с устройства'}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={processingImg}
+                  className="btn-secondary justify-center border-dashed py-5 text-xs"
+                >
+                  {processingImg ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4 text-emerald-700" />}
+                  Выбрать из галереи
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  disabled={processingImg}
+                  className="btn-secondary justify-center border-dashed py-5 text-xs"
+                >
+                  {processingImg ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4 text-emerald-700" />}
+                  Сделать фото
+                </button>
+              </div>
             ) : (
               <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
                 <img src={imageData} alt="Предпросмотр работы" className="mx-auto max-h-72 rounded-lg object-contain" />
@@ -151,7 +172,14 @@ export function SubmitPoemForm({
                     onClick={() => fileInputRef.current?.click()}
                     className="btn-secondary flex-1 py-1.5 text-xs"
                   >
-                    Заменить изображение
+                    Из галереи
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="btn-secondary flex-1 py-1.5 text-xs"
+                  >
+                    Снять заново
                   </button>
                   <button
                     type="button"
@@ -159,7 +187,6 @@ export function SubmitPoemForm({
                     className="btn-danger px-3 py-1.5 text-xs"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Убрать
                   </button>
                 </div>
               </div>
