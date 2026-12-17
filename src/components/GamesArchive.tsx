@@ -1,8 +1,8 @@
-import { BookCopy, ChevronDown, ChevronUp, ClipboardCheck, History, Send } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BookCopy, ChevronDown, ChevronUp, ClipboardCheck, History, Send, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { PoemCard } from '@/components/PoemCard';
 import { WinnersBlock } from '@/components/WinnersBlock';
-import { listGamesArchive } from '@/lib/api';
+import { deleteGame, listGamesArchive } from '@/lib/api';
 import { formatMsk, placeByPoemId } from '@/lib/phase';
 import { buildAnthologyText, buildResultsListText, buildResultsText } from '@/lib/texts';
 import { parseGameTheme } from '@/lib/themeImage';
@@ -21,27 +21,38 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
   const [games, setGames] = useState<ArchiveGame[] | null>(null);
   const [openGameId, setOpenGameId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const loadArchive = useCallback(async () => {
+    try {
+      const data = await listGamesArchive(user.vk_id, groupId);
+      setGames(data);
+      if (data.length > 0 && !openGameId) setOpenGameId(data[0].id);
+    } catch (err) {
+      setGames([]);
+      onError(err instanceof Error ? err.message : 'Ошибка загрузки архива');
+    }
+  }, [user.vk_id, groupId, onError, openGameId]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await listGamesArchive(user.vk_id, groupId);
-        if (!cancelled) {
-          setGames(data);
-          if (data.length > 0) setOpenGameId(data[0].id);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setGames([]);
-          onError(err instanceof Error ? err.message : 'Ошибка загрузки архива');
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user.vk_id, groupId]);
+    void loadArchive();
+  }, [loadArchive]);
+
+  const handleDeleteGame = async (gameId: string, gameNumber: number) => {
+    if (deletingId) return;
+    if (!confirm(`Удалить выпуск №${gameNumber} из архива навсегда? Все работы и голоса этого выпуска будут удалены.`)) {
+      return;
+    }
+    setDeletingId(gameId);
+    try {
+      await deleteGame(user.vk_id, groupId, gameId);
+      setGames((prev) => (prev ? prev.filter((item) => item.id !== gameId) : []));
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось удалить выпуск');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const sendVia = async (text: string) => {
     setSending(true);
@@ -187,6 +198,15 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                           <ClipboardCheck className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteGame(g.id, g.number)}
+                        disabled={deletingId === g.id}
+                        className="btn-danger justify-center text-xs"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {deletingId === g.id ? 'Удаляем…' : 'Удалить выпуск из архива'}
+                      </button>
                     </div>
                     <p className="font-ui mt-2 text-xs text-stone-500">
                       Завершён {formatMsk(g.voting_deadline)} · работ: {g.poems.length}
