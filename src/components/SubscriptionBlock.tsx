@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarClock, CreditCard, Crown, Gift, Loader2, PartyPopper, Sparkles, Ticket, X } from 'lucide-react';
+import { BadgeCheck, CalendarClock, ChevronDown, ChevronUp, CreditCard, Crown, Gift, Loader2, PartyPopper, Sparkles, Ticket, X } from 'lucide-react';
 import { useState } from 'react';
 import { activateTestSubscription, applyPromocode } from '@/lib/api';
 import type { SubscriptionState } from '@/lib/api';
@@ -25,10 +25,10 @@ const PLANS = [
     yearPrice: 0,
     description: '1 полноценный выпуск для знакомства (1 раз на аккаунт)',
     features: [
-      '1 бесплатная игра (до 10 участников)',
+      '1 бесплатный конкурс (до 10 участников)',
       'Анонимное голосование и призовые рамки',
       'Доступны «Мой сборник» и «Архив»',
-      'Стандартные сроки этапов',
+      'Настройка сроков приёма и голосования',
     ],
     accent: 'border-stone-200 bg-white',
   },
@@ -39,7 +39,7 @@ const PLANS = [
     yearPrice: 1824,
     description: 'Для регулярных конкурсов в сообществе',
     features: [
-      'Безлимитное количество игр',
+      'Безлимитное количество конкурсов',
       'До 30 участников в сообществе',
       'Анонимное голосование и рецензии',
       'Без разделов «Мой сборник» и «Архив»',
@@ -54,7 +54,7 @@ const PLANS = [
     yearPrice: 4704,
     description: 'Полный безлимит и гибкие настройки',
     features: [
-      'Безлимит игр и участников',
+      'Безлимит конкурсов и участников',
       'Открыты «Мой сборник» и «Архив»',
       'Настройка сроков приёма и голосования',
       'Выбор лимита работ на автора (1, 2, 3 или 5)',
@@ -77,6 +77,7 @@ function formatDate(iso: string): string {
 }
 
 export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, onRefresh, onError, onSuccess }: Props) {
+  const [expanded, setExpanded] = useState(false);
   const [billing, setBilling] = useState<BillingCycle>('month');
   const [checkoutPlan, setCheckoutPlan] = useState<'club' | 'premium' | null>(null);
   const [payment, setPayment] = useState<PaymentMethod>('vk_pay');
@@ -89,8 +90,8 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
       const planName = subscription.plan === 'premium' ? 'Фестиваль' : 'Клубный';
       return `Тариф «${planName}» — активен до ${subscription.expires_at ? formatDate(subscription.expires_at) : '—'}`;
     }
-    if (subscription.can_create_game) return 'Пробный период: доступна 1 бесплатная игра (до 10 чел.)';
-    if (subscription.user_trial_used) return 'Бесплатный пробный выпуск уже был использован на вашем аккаунте ВК';
+    if (subscription.can_create_game) return 'Пробный период: доступен 1 бесплатный конкурс (до 10 чел.)';
+    if (subscription.trial_used) return 'Бесплатный пробный выпуск уже использован — оформите подписку';
     return 'Пробный период использован — оформите подписку, чтобы создавать новые выпуски';
   })();
 
@@ -138,7 +139,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
     if (busy) return;
     setBusy(true);
     try {
-      await activateTestSubscription(user.vk_id, groupId);
+      await activateTestSubscription(user.vk_id, groupId, 'premium', 30);
       onSuccess('Тестовая подписка «Фестиваль» активирована на 30 дней');
       onRefresh();
     } catch (err) {
@@ -147,133 +148,150 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
       setBusy(false);
     }
   };
-
   return (
-    <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-          <Crown className="h-4 w-4 text-amber-600" />
-          Тариф и подписка сообщества
-        </h3>
-
-        <div className="font-ui inline-flex rounded-xl bg-stone-100 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setBilling('month')}
-            className={`rounded-lg px-2.5 py-1 font-medium transition ${
-              billing === 'month' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'
-            }`}
-          >
-            Месяц
-          </button>
-          <button
-            type="button"
-            onClick={() => setBilling('year')}
-            className={`rounded-lg px-2.5 py-1 font-medium transition ${
-              billing === 'year' ? 'bg-emerald-700 text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'
-            }`}
-          >
-            Год (-20%)
-          </button>
+    <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-amber-50/40"
+      >
+        <div className="min-w-0">
+          <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <Crown className="h-4 w-4 shrink-0 text-amber-600" />
+            Тариф и подписка сообщества
+          </h3>
+          <p className="font-ui mt-0.5 truncate text-xs text-stone-500">{statusLine}</p>
         </div>
-      </div>
+        {expanded ? (
+          <ChevronUp className="h-4 w-4 shrink-0 text-stone-400" />
+        ) : (
+          <ChevronDown className="h-4 w-4 shrink-0 text-stone-400" />
+        )}
+      </button>
 
-      <p className="font-ui mb-4 inline-flex items-center gap-1.5 rounded-full bg-stone-50 px-3 py-1 text-xs font-medium text-stone-600">
-        <CalendarClock className="h-3.5 w-3.5 text-stone-400" />
-        {statusLine}
-      </p>
+      {expanded && (
+        <div className="border-t border-stone-100 p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="font-ui inline-flex items-center gap-1.5 rounded-full bg-stone-50 px-3 py-1 text-xs font-medium text-stone-600">
+              <CalendarClock className="h-3.5 w-3.5 text-stone-400" />
+              {statusLine}
+            </p>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {PLANS.map((plan) => {
-          const current = (subscription?.effective_plan ?? subscription?.plan) === plan.key;
-          const active = subscription?.is_paid_active && current;
-          const displayPrice =
-            plan.monthPrice === 0
-              ? '0 ₽'
-              : billing === 'year'
-                ? `${plan.yearPrice.toLocaleString('ru-RU')} ₽`
-                : `${plan.monthPrice} ₽`;
-          const displayPeriod = plan.monthPrice === 0 ? '' : billing === 'year' ? '/ год' : '/ мес.';
-
-          return (
-            <div
-              key={plan.key}
-              className={`relative flex flex-col rounded-2xl border p-4 ${plan.accent} ${current ? 'outline outline-2 outline-offset-2 outline-emerald-500' : ''}`}
-            >
-              {plan.popular && (
-                <span className="font-ui absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                  Популярный
-                </span>
-              )}
-              {active && (
-                <span className="font-ui absolute -top-2.5 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-300">
-                  <BadgeCheck className="h-3 w-3" />
-                  Активен
-                </span>
-              )}
-              <p className="font-ui text-sm font-semibold text-stone-900">{plan.name}</p>
-              <p className="mt-1">
-                <span className="text-xl font-bold text-stone-900">{displayPrice}</span>
-                <span className="font-ui text-xs text-stone-500"> {displayPeriod}</span>
-              </p>
-              {plan.monthPrice > 0 && billing === 'year' && (
-                <p className="font-ui text-[11px] font-medium text-emerald-700">
-                  {Math.round(plan.yearPrice / 12)} ₽/мес · экономия {(plan.monthPrice * 12 - plan.yearPrice).toLocaleString('ru-RU')} ₽
-                </p>
-              )}
-              <p className="font-ui mt-1 text-xs text-stone-500">{plan.description}</p>
-              <ul className="mt-3 flex-1 space-y-1.5">
-                {plan.features.map((f) => (
-                  <li key={f} className="font-ui flex items-start gap-1.5 text-xs leading-relaxed text-stone-700">
-                    <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              {plan.key !== 'free_trial' && (
-                <button
-                  onClick={() => setCheckoutPlan(plan.key)}
-                  disabled={active}
-                  className={`btn-primary mt-3 w-full text-xs ${active ? 'opacity-50' : ''}`}
-                >
-                  <CreditCard className="h-3.5 w-3.5" />
-                  {active ? 'Активен' : 'Оформить'}
-                </button>
-              )}
+            <div className="font-ui inline-flex rounded-xl bg-stone-100 p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setBilling('month')}
+                className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                  billing === 'month' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'
+                }`}
+              >
+                Месяц
+              </button>
+              <button
+                type="button"
+                onClick={() => setBilling('year')}
+                className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                  billing === 'year' ? 'bg-emerald-700 text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'
+                }`}
+              >
+                Год (-20%)
+              </button>
             </div>
-          );
-        })}
-      </div>
+          </div>
 
-      <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/70 p-3">
-        <label className="font-ui mb-1.5 block text-xs font-medium text-stone-700" htmlFor="promo-inline">
-          Есть промокод? Активируйте тариф бесплатно
-        </label>
-        <div className="flex gap-2">
-          <input
-            id="promo-inline"
-            value={promo}
-            onChange={(e) => setPromo(e.target.value.toUpperCase())}
-            placeholder="Например, TALENT30"
-            className="input flex-1 bg-white text-sm"
-          />
-          <button onClick={handlePromo} disabled={!promo.trim() || busy} className="btn-secondary shrink-0 px-3 text-xs">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ticket className="h-3.5 w-3.5" />}
-            Применить
-          </button>
-        </div>
-      </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {PLANS.map((plan) => {
+              const current = (subscription?.effective_plan ?? subscription?.plan) === plan.key;
+              const active = subscription?.is_paid_active && current;
+              const displayPrice =
+                plan.monthPrice === 0
+                  ? '0 ₽'
+                  : billing === 'year'
+                    ? `${plan.yearPrice.toLocaleString('ru-RU')} ₽`
+                    : `${plan.monthPrice} ₽`;
+              const displayPeriod = plan.monthPrice === 0 ? '' : billing === 'year' ? '/ год' : '/ мес.';
 
-      {isTestGroup && (
-        <div className="mt-3 rounded-xl bg-sky-50 px-4 py-3">
-          <p className="font-ui mb-2 flex items-center gap-1.5 text-xs font-medium text-sky-900">
-            <Gift className="h-3.5 w-3.5" />
-            Тестовый режим (группа 0)
-          </p>
-          <button onClick={handleTestActivate} disabled={busy} className="btn-secondary text-xs">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PartyPopper className="h-3.5 w-3.5" />}
-            Активировать тестовую подписку на 30 дней
-          </button>
+              return (
+                <div
+                  key={plan.key}
+                  className={`relative flex flex-col rounded-2xl border p-4 ${plan.accent} ${current ? 'outline outline-2 outline-offset-2 outline-emerald-500' : ''}`}
+                >
+                  {plan.popular && (
+                    <span className="font-ui absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                      Популярный
+                    </span>
+                  )}
+                  {active && (
+                    <span className="font-ui absolute -top-2.5 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-300">
+                      <BadgeCheck className="h-3 w-3" />
+                      Активен
+                    </span>
+                  )}
+                  <p className="font-ui text-sm font-semibold text-stone-900">{plan.name}</p>
+                  <p className="mt-1">
+                    <span className="text-xl font-bold text-stone-900">{displayPrice}</span>
+                    <span className="font-ui text-xs text-stone-500"> {displayPeriod}</span>
+                  </p>
+                  {plan.monthPrice > 0 && billing === 'year' && (
+                    <p className="font-ui text-[11px] font-medium text-emerald-700">
+                      {Math.round(plan.yearPrice / 12)} ₽/мес · экономия {(plan.monthPrice * 12 - plan.yearPrice).toLocaleString('ru-RU')} ₽
+                    </p>
+                  )}
+                  <p className="font-ui mt-1 text-xs text-stone-500">{plan.description}</p>
+                  <ul className="mt-3 flex-1 space-y-1.5">
+                    {plan.features.map((f) => (
+                      <li key={f} className="font-ui flex items-start gap-1.5 text-xs leading-relaxed text-stone-700">
+                        <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
+                        {f}
+                      </li>
+                    ))}
+                  </ul>
+                  {plan.key !== 'free_trial' && (
+                    <button
+                      onClick={() => setCheckoutPlan(plan.key)}
+                      disabled={active}
+                      className={`btn-primary mt-3 w-full text-xs ${active ? 'opacity-50' : ''}`}
+                    >
+                      <CreditCard className="h-3.5 w-3.5" />
+                      {active ? 'Активен' : 'Оформить'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/70 p-3">
+            <label className="font-ui mb-1.5 block text-xs font-medium text-stone-700" htmlFor="promo-inline">
+              Есть промокод? Активируйте тариф бесплатно
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="promo-inline"
+                value={promo}
+                onChange={(e) => setPromo(e.target.value.toUpperCase())}
+                placeholder="Например, TALENT30"
+                className="input flex-1 bg-white text-sm"
+              />
+              <button onClick={handlePromo} disabled={!promo.trim() || busy} className="btn-secondary shrink-0 px-3 text-xs">
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ticket className="h-3.5 w-3.5" />}
+                Применить
+              </button>
+            </div>
+          </div>
+
+          {isTestGroup && (
+            <div className="mt-3 rounded-xl bg-sky-50 px-4 py-3">
+              <p className="font-ui mb-2 flex items-center gap-1.5 text-xs font-medium text-sky-900">
+                <Gift className="h-3.5 w-3.5" />
+                Тестовый режим (группа 0)
+              </p>
+              <button onClick={handleTestActivate} disabled={busy} className="btn-secondary text-xs">
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PartyPopper className="h-3.5 w-3.5" />}
+                Активировать тестовую подписку на 30 дней
+              </button>
+            </div>
+          )}
         </div>
       )}
 
