@@ -421,3 +421,16 @@ export const selectMyChild = (vkId: string, groupId: number, childId: string, re
 
 export const adminAddChildPoem = (vkId: string, groupId: number, childId: string, title: string, body: string) =>
   rpc('admin_add_child_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_title: title, p_body: body }, 'Не удалось загрузить работу');
+export const applyPromocode = (vkId: string, groupId: number, code: string) =>
+  rpc<{ plan: SubscriptionPlan; expires_at: string }>(
+    'redeem_promocode',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_code: code },
+    'Не удалось активировать промокод'
+  );
+
+export const activateTestSubscription = (vkId: string, groupId: number, plan: SubscriptionPlan, days: number) =>
+  rpc(
+    'super_admin_set_subscription',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_plan: plan, p_days: days },
+    'Не удалось активировать тестовый тариф'
+  );
