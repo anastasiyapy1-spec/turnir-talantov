@@ -58,6 +58,7 @@ export interface Game {
   voting_deadline: string;
   allow_disable_reviews: boolean;
   max_poems_per_author?: number;
+  is_kids_contest?: boolean;
 }
 
 export type Phase = 'no_game' | 'submission' | 'voting' | 'results';
@@ -72,6 +73,7 @@ export interface AppState {
   is_super_admin?: boolean;
   effective_plan?: SubscriptionPlan;
   default_reviews_disabled: boolean;
+  my_child?: { id: string; child_name: string; relation: string } | null;
   users_summary: { pending: number; approved: number } | null;
   poems: Poem[];
 }
