@@ -435,3 +435,7 @@ export const activateTestSubscription = (vkId: string, groupId: number, plan: Su
     'Не удалось активировать тестовый тариф'
   );
 export const listGamesArchive = listArchive;
+export const getSuperAdminDashboard = superAdminDashboard;
+export const superAdminGrantPlan = superAdminSetSubscription;
+export const superAdminSetPromocodeActive = superAdminTogglePromocode;
+export const clearAppErrors = superAdminClearErrors;
