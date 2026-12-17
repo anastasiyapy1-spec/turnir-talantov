@@ -1,135 +1,128 @@
-const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
-const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
+import { supabase } from './supabase';
+import type {
+  AdminUserRow,
+  AppState,
+  ArchiveGame,
+  CollectionGame,
+  CommunityInfo,
+  CurrentUser,
+  SubscriptionPlan,
+  SuperAdminDashboard,
+} from './types';
 
-export class ApiError extends Error {}
-
-function toApiError(raw: unknown, fallback: string): ApiError {
-  if (raw instanceof Error && raw.message) return new ApiError(raw.message);
-  if (typeof raw === 'string' && raw.trim()) return new ApiError(raw);
-  return new ApiError(fallback);
+function translateError(raw: string): string {
+  if (!raw) return 'Неизвестная ошибка';
+  if (raw.includes('SUBSCRIPTION_REQUIRED')) return raw;
+  if (raw.includes('Failed to fetch') || raw.includes('NetworkError')) {
+    return 'Нет соединения с сервером. Проверьте интернет.';
+  }
+  const clean = raw.replace(/^.*?ERROR:\s*/i, '').trim();
+  return clean || raw;
 }
 
-async function rpc<T>(fn: string, args: Record<string, unknown>, fallback: string): Promise<T> {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new ApiError('Не настроено подключение к базе данных');
+export async function rpc<T>(fn: string, params: Record<string, unknown>, fallback: string): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, params);
+  if (error) {
+    const msg = translateError(error.message || fallback);
+    if (!msg.includes('SUBSCRIPTION_REQUIRED')) {
+      const gid = typeof params.p_vk_group_id === 'number' ? params.p_vk_group_id : null;
+      const vid = typeof params.p_vk_id === 'string' ? params.p_vk_id : null;
+      void supabase.rpc('log_app_error', {
+        p_vk_group_id: gid,
+        p_vk_id: vid,
+        p_context: `rpc:${fn}`,
+        p_message: msg,
+      });
+    }
+    throw new Error(msg);
   }
-  const url = `${SUPABASE_URL}/rest/v1/rpc/${fn}?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+  return data as T;
+}
+
+export function registerOrLogin(user: CurrentUser) {
+  return rpc(
+    'register_or_login',
+    {
+      p_vk_id: user.vk_id,
+      p_first_name: user.first_name,
+      p_last_name: user.last_name,
+      p_photo_url: user.photo_url,
     },
-    body: JSON.stringify(args),
-  });
-  const text = await res.text();
-  let parsed: unknown = null;
-  try {
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    parsed = text;
-  }
-  if (!res.ok) {
-    const msg =
-      parsed && typeof parsed === 'object' && 'message' in parsed && typeof (parsed as { message: unknown }).message === 'string'
-        ? (parsed as { message: string }).message.trim()
-        : '';
-    throw new ApiError(msg || fallback);
-  }
-  return parsed as T;
-}
-
-export async function registerOrLogin(input: CurrentUser): Promise<void> {
-  try {
-    await rpc(
-      'register_or_login',
-      {
-        p_vk_id: input.vk_id,
-        p_first_name: input.first_name,
-        p_last_name: input.last_name,
-        p_photo_url: input.photo_url,
-      },
-      'Не удалось выполнить вход'
-    );
-  } catch (err) {
-    throw toApiError(err, 'Не удалось выполнить вход');
-  }
-}
-
-export async function ensureMembership(vkId: string, groupId: number, isGroupAdmin: boolean): Promise<void> {
-  await rpc(
-    'ensure_membership',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_is_group_admin: isGroupAdmin },
-    'Не удалось войти в сообщество'
+    'Ошибка авторизации'
   );
 }
 
+export function ensureMembership(vkId: string, groupId: number, isVkAdmin: boolean) {
+  return rpc(
+    'ensure_membership',
+    {
+      p_vk_id: vkId,
+      p_vk_group_id: groupId,
+      p_is_vk_admin: isVkAdmin,
+    },
+    'Не удалось проверить участие в сообществе'
+  );
+}
 export async function getAppState(vkId: string, groupId: number): Promise<AppState> {
-  try {
-    const data = await rpc<Record<string, unknown>>(
-      'get_app_state',
-      { p_vk_id: vkId, p_vk_group_id: groupId },
-      'Не удалось загрузить данные'
-    );
-    const communityRaw = data.community as Record<string, unknown> | null;
-    const community: CommunityInfo | null = communityRaw
+  const data = await rpc<Record<string, unknown>>(
+    'get_app_state',
+    { p_vk_id: vkId, p_vk_group_id: groupId },
+    'Не удалось загрузить состояние конкурса'
+  );
+  const comRaw = data.community as Record<string, unknown> | null;
+  const community: CommunityInfo | null = comRaw
+    ? {
+        vk_group_id: Number(comRaw.vk_group_id),
+        format: (comRaw.format as CommunityInfo['format']) ?? 'poetry',
+        access_mode: (comRaw.access_mode as CommunityInfo['access_mode']) ?? 'closed',
+        chat_url: String(comRaw.chat_url ?? ''),
+        initialized: comRaw.initialized === true,
+      }
+    : null;
+
+  const gameRaw = data.game as Record<string, unknown> | null;
+  return {
+    community,
+    community_exists: data.community_exists !== false,
+    game: gameRaw
       ? {
-          vk_group_id: Number(communityRaw.vk_group_id),
-          format: (communityRaw.format as CommunityInfo['format']) ?? 'poetry',
-          access_mode: (communityRaw.access_mode as CommunityInfo['access_mode']) ?? 'closed',
-          chat_url: (communityRaw.chat_url as string) ?? '',
-          initialized: communityRaw.initialized === true,
+          id: String(gameRaw.id),
+          number: Number(gameRaw.number),
+          theme: String(gameRaw.theme ?? ''),
+          format: (gameRaw.format as CommunityInfo['format']) ?? 'poetry',
+          submission_deadline: String(gameRaw.submission_deadline),
+          voting_deadline: String(gameRaw.voting_deadline),
+          allow_disable_reviews: gameRaw.allow_disable_reviews === true,
+          max_poems_per_author: gameRaw.max_poems_per_author ? Number(gameRaw.max_poems_per_author) : 3,
+          is_kids_contest: gameRaw.is_kids_contest === true,
         }
-      : null;
-    const gameRaw = data.game as Record<string, unknown> | null;
-    return {
-      community,
-      community_exists: data.community_exists !== false,
-      game: gameRaw
-        ? {
-            id: String(gameRaw.id),
-            number: Number(gameRaw.number),
-            theme: String(gameRaw.theme ?? ''),
-            format: (gameRaw.format as CommunityInfo['format']) ?? 'poetry',
-            submission_deadline: String(gameRaw.submission_deadline),
-            voting_deadline: String(gameRaw.voting_deadline),
-            allow_disable_reviews: gameRaw.allow_disable_reviews === true,
-            max_poems_per_author: gameRaw.max_poems_per_author ? Number(gameRaw.max_poems_per_author) : 3,
-          }
-        : null,
-      phase: (data.phase as AppState['phase']) ?? 'no_game',
-      me_status: (data.me_status as AppState['me_status']) ?? null,
-      is_admin: data.is_admin === true,
-      is_super_admin: data.is_super_admin === true,
-      effective_plan: (data.effective_plan as SubscriptionPlan) ?? 'free_trial',
-      default_reviews_disabled: data.default_reviews_disabled === true,
-      users_summary: (data.users_summary as AppState['users_summary']) ?? null,
-      poems: Array.isArray(data.poems) ? (data.poems as AppState['poems']) : [],
-    };
-  } catch (err) {
-    throw toApiError(err, 'Не удалось загрузить данные');
-  }
+      : null,
+    phase: (data.phase as AppState['phase']) ?? 'no_game',
+    me_status: (data.me_status as AppState['me_status']) ?? null,
+    is_admin: data.is_admin === true,
+    is_super_admin: data.is_super_admin === true,
+    effective_plan: (data.effective_plan as SubscriptionPlan) ?? 'free_trial',
+    default_reviews_disabled: data.default_reviews_disabled === true,
+    my_child: (data.my_child as AppState['my_child']) ?? null,
+    users_summary: (data.users_summary as AppState['users_summary']) ?? null,
+    poems: Array.isArray(data.poems) ? (data.poems as AppState['poems']) : [],
+  };
 }
 
 export async function getCommunitySettings(vkId: string, groupId: number): Promise<CommunityInfo | null> {
-  try {
-    const data = await rpc<Record<string, unknown>>(
-      'get_community_settings',
-      { p_vk_id: vkId, p_vk_group_id: groupId },
-      'Не удалось загрузить настройки'
-    );
-    if (data.exists !== true) return null;
-    return {
-      vk_group_id: Number(data.vk_group_id),
-      format: (data.format as CommunityInfo['format']) ?? 'poetry',
-      access_mode: (data.access_mode as CommunityInfo['access_mode']) ?? 'closed',
-      chat_url: (data.chat_url as string) ?? '',
-      initialized: data.initialized === true,
-    };
-  } catch (err) {
-    throw toApiError(err, 'Не удалось загрузить настройки');
-  }
+  const data = await rpc<Record<string, unknown> | null>(
+    'get_community_settings',
+    { p_vk_id: vkId, p_vk_group_id: groupId },
+    'Не удалось загрузить настройки сообщества'
+  );
+  if (!data) return null;
+  return {
+    vk_group_id: Number(data.vk_group_id),
+    format: (data.format as CommunityInfo['format']) ?? 'poetry',
+    access_mode: (data.access_mode as CommunityInfo['access_mode']) ?? 'closed',
+    chat_url: String(data.chat_url ?? ''),
+    initialized: data.initialized === true,
+  };
 }
 
 export const saveCommunitySettings = (
@@ -150,11 +143,22 @@ export const saveCommunitySettings = (
     },
     'Не удалось сохранить настройки'
   );
-
-export const submitPoem = (vkId: string, groupId: number, title: string, body: string, reviewsDisabled: boolean) =>
+export const submitPoem = (
+  vkId: string,
+  groupId: number,
+  title: string,
+  body: string,
+  reviewsDisabled: boolean
+) =>
   rpc(
     'submit_poem',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_title: title, p_body: body, p_reviews_disabled: reviewsDisabled },
+    {
+      p_vk_id: vkId,
+      p_vk_group_id: groupId,
+      p_title: title,
+      p_body: body,
+      p_reviews_disabled: reviewsDisabled,
+    },
     'Не удалось отправить работу'
   );
 
@@ -168,21 +172,43 @@ export const updatePoem = (
 ) =>
   rpc(
     'update_poem',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId, p_title: title, p_body: body, p_reviews_disabled: reviewsDisabled },
-    'Не удалось сохранить изменения'
+    {
+      p_vk_id: vkId,
+      p_vk_group_id: groupId,
+      p_poem_id: poemId,
+      p_title: title,
+      p_body: body,
+      p_reviews_disabled: reviewsDisabled,
+    },
+    'Не удалось обновить работу'
   );
 
 export const deletePoem = (vkId: string, groupId: number, poemId: string) =>
   rpc('delete_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId }, 'Не удалось удалить работу');
 
 export const toggleLike = (vkId: string, groupId: number, poemId: string) =>
-  rpc('toggle_like', { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId }, 'Не удалось поставить голос');
+  rpc<{ liked: boolean }>(
+    'toggle_like',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId },
+    'Не удалось изменить голос'
+  );
 
 export const addReview = (vkId: string, groupId: number, poemId: string, body: string) =>
-  rpc('add_review', { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId, p_body: body }, 'Не удалось отправить рецензию');
+  rpc(
+    'add_review',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_poem_id: poemId, p_body: body },
+    'Не удалось добавить рецензию'
+  );
 
 export const deleteReview = (vkId: string, groupId: number, reviewId: string) =>
   rpc('delete_review', { p_vk_id: vkId, p_vk_group_id: groupId, p_review_id: reviewId }, 'Не удалось удалить рецензию');
+
+export const setDefaultReviewsDisabled = (vkId: string, groupId: number, disabled: boolean) =>
+  rpc(
+    'set_default_reviews_disabled',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_disabled: disabled },
+    'Не удалось изменить настройку'
+  );
 
 export const createGame = (
   vkId: string,
@@ -194,7 +220,8 @@ export const createGame = (
   accessMode: string | null = null,
   maxPoems: number = 3,
   submissionDeadline: string | null = null,
-  votingDeadline: string | null = null
+  votingDeadline: string | null = null,
+  isKidsContest: boolean = false
 ) =>
   rpc(
     'create_game',
@@ -209,28 +236,28 @@ export const createGame = (
       p_max_poems: maxPoems,
       p_submission_deadline: submissionDeadline,
       p_voting_deadline: votingDeadline,
+      p_is_kids: isKidsContest,
     },
     'Не удалось создать конкурс'
   );
 
 export const listUsers = (vkId: string, groupId: number) =>
-  rpc<AdminUserRow[]>('list_users', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить список участников');
-
-export const setRole = (vkId: string, groupId: number, targetVkId: string, role: 'user' | 'admin') =>
-  rpc('set_role', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId, p_role: role }, 'Не удалось изменить роль');
+  rpc<AdminUserRow[]>('list_users', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить участников');
 
 export const approveUser = (vkId: string, groupId: number, targetVkId: string) =>
-  rpc('approve_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Не удалось одобрить заявку');
-
-export const rejectUser = (vkId: string, groupId: number, targetVkId: string) =>
-  rpc('reject_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Не удалось отклонить заявку');
-
-export const blockUser = (vkId: string, groupId: number, targetVkId: string) =>
-  rpc('block_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Не удалось заблокировать пользователя');
+  rpc('approve_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Ошибка одобрения');
 
 export const approveByVkId = (vkId: string, groupId: number, targetRef: string) =>
-  rpc('approve_by_vk_id', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_ref: targetRef }, 'Не удалось одобрить по ID');
+  rpc('approve_by_vk_id', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_ref: targetRef }, 'Ошибка добавления');
 
+export const rejectUser = (vkId: string, groupId: number, targetVkId: string) =>
+  rpc('reject_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Ошибка отклонения');
+
+export const blockUser = (vkId: string, groupId: number, targetVkId: string) =>
+  rpc('block_user', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId }, 'Ошибка блокировки');
+
+export const setRole = (vkId: string, groupId: number, targetVkId: string, role: 'user' | 'admin') =>
+  rpc('set_role', { p_vk_id: vkId, p_vk_group_id: groupId, p_target_vk_id: targetVkId, p_role: role }, 'Ошибка смены роли');
 export const adminAddPoem = (vkId: string, groupId: number, authorRef: string, title: string, body: string) =>
   rpc(
     'admin_add_poem',
@@ -242,61 +269,72 @@ export const adminToggleLikeAs = (vkId: string, groupId: number, readerRef: stri
   rpc<{ liked: boolean }>(
     'admin_toggle_like_as',
     { p_vk_id: vkId, p_vk_group_id: groupId, p_reader_ref: readerRef, p_poem_number: poemNumber },
-    'Не удалось отметить голос'
+    'Не удалось учесть голос'
   );
 
-export const adminAddReviewAs = (vkId: string, groupId: number, readerRef: string, poemNumber: number, body: string) =>
+export const adminAddReviewAs = (
+  vkId: string,
+  groupId: number,
+  readerRef: string,
+  poemNumber: number,
+  body: string
+) =>
   rpc(
     'admin_add_review_as',
     { p_vk_id: vkId, p_vk_group_id: groupId, p_reader_ref: readerRef, p_poem_number: poemNumber, p_body: body },
     'Не удалось добавить рецензию'
   );
 
-export const listGamesArchive = (vkId: string, groupId: number) =>
-  rpc<ArchiveGame[]>('list_games_archive', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить архив');
+export const listArchive = (vkId: string, groupId: number) =>
+  rpc<ArchiveGame[]>('list_archive', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить архив');
+
+export const getAuthorCollection = (vkId: string, groupId: number, authorVkId: string) =>
+  rpc<CollectionGame[]>(
+    'get_author_collection',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_author_vk_id: authorVkId },
+    'Не удалось загрузить сборник'
+  );
 
 export interface SubscriptionState {
   plan: SubscriptionPlan;
-  effective_plan?: SubscriptionPlan;
+  effective_plan: SubscriptionPlan;
   expires_at: string | null;
   games_created: number;
-  is_paid_active: boolean;
-  user_trial_used?: boolean;
+  trial_used: boolean;
   can_create_game: boolean;
+  is_paid_active: boolean;
+  prices: {
+    club_month: number;
+    club_year: number;
+    festival_month: number;
+    festival_year: number;
+  };
 }
 
 export const getSubscriptionState = (vkId: string, groupId: number) =>
-  rpc<SubscriptionState>('get_subscription_state', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить подписку');
+  rpc<SubscriptionState>('get_subscription_state', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить тариф');
 
-export const applyPromocode = (vkId: string, groupId: number, code: string) =>
-  rpc<{ plan: string; expires_at: string }>(
-    'apply_promocode',
+export const redeemPromocode = (vkId: string, groupId: number, code: string) =>
+  rpc<{ plan: SubscriptionPlan; expires_at: string }>(
+    'redeem_promocode',
     { p_vk_id: vkId, p_vk_group_id: groupId, p_code: code },
     'Не удалось активировать промокод'
   );
 
-export const activateTestSubscription = (vkId: string, groupId: number) =>
-  rpc<{ plan: string; expires_at: string }>(
-    'activate_test_subscription',
-    { p_vk_id: vkId, p_vk_group_id: groupId },
-    'Не удалось активировать тестовую подписку'
+export const superAdminDashboard = (vkId: string) =>
+  rpc<SuperAdminDashboard>('super_admin_dashboard', { p_vk_id: vkId }, 'Не удалось загрузить пульт платформы');
+
+export const superAdminSetSubscription = (
+  vkId: string,
+  groupId: number,
+  plan: SubscriptionPlan,
+  days: number | null
+) =>
+  rpc(
+    'super_admin_set_subscription',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_plan: plan, p_days: days },
+    'Не удалось изменить тариф'
   );
-
-export async function getAuthorCollection(vkId: string, groupId: number, authorVkId: string): Promise<CollectionGame[]> {
-  try {
-    const data = await rpc<Record<string, unknown>>(
-      'get_author_collection',
-      { p_vk_id: vkId, p_vk_group_id: groupId, p_author_vk_id: authorVkId },
-      'Не удалось загрузить сборник'
-    );
-    return Array.isArray(data.games) ? (data.games as CollectionGame[]) : [];
-  } catch (err) {
-    throw toApiError(err, 'Не удалось загрузить сборник');
-  }
-}
-
-export const getSuperAdminDashboard = (vkId: string) =>
-  rpc<SuperAdminDashboard>('super_admin_dashboard', { p_vk_id: vkId }, 'Не удалось загрузить панель платформы');
 
 export const superAdminCreatePromocode = (
   vkId: string,
@@ -307,22 +345,22 @@ export const superAdminCreatePromocode = (
 ) =>
   rpc(
     'super_admin_create_promocode',
-    { p_vk_id: vkId, p_code: code, p_plan: plan, p_duration_days: durationDays, p_max_uses: maxUses },
+    {
+      p_vk_id: vkId,
+      p_code: code,
+      p_plan: plan,
+      p_duration_days: durationDays,
+      p_max_uses: maxUses,
+    },
     'Не удалось создать промокод'
   );
 
-export const superAdminTogglePromocode = (vkId: string, code: string, isActive: boolean) =>
-  rpc('super_admin_toggle_promocode', { p_vk_id: vkId, p_code: code, p_is_active: isActive }, 'Не удалось обновить промокод');
+export const superAdminTogglePromocode = (vkId: string, code: string, active: boolean) =>
+  rpc('super_admin_toggle_promocode', { p_vk_id: vkId, p_code: code, p_active: active }, 'Не удалось обновить промокод');
 
-export const superAdminGrantPlan = (vkId: string, targetGroupId: number, plan: 'club' | 'premium', days: number) =>
-  rpc(
-    'super_admin_grant_plan',
-    { p_vk_id: vkId, p_target_group_id: targetGroupId, p_plan: plan, p_days: days },
-    'Не удалось выдать подписку'
-  );
+export const superAdminClearErrors = (vkId: string) =>
+  rpc('super_admin_clear_errors', { p_vk_id: vkId }, 'Не удалось очистить журнал');
 
-export const superAdminResetTrial = (vkId: string, targetVkId: string) =>
-  rpc('super_admin_reset_trial', { p_vk_id: vkId, p_target_vk_id: targetVkId }, 'Не удалось сбросить триал');
 export interface CommunityCatalogItem {
   vk_group_id: number;
   role?: 'user' | 'admin';
@@ -350,3 +388,36 @@ export const listPublicCommunities = (vkId: string) =>
 
 export const leaveCommunity = (vkId: string, groupId: number) =>
   rpc('leave_community', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось выйти из конкурса');
+
+export interface ChildRepresentative {
+  id: string;
+  vk_id: string;
+  relation: string;
+  first_name: string;
+  last_name: string;
+}
+
+export interface CommunityChild {
+  id: string;
+  child_name: string;
+  reps_count: number;
+  representatives: ChildRepresentative[];
+}
+
+export const listChildren = (vkId: string, groupId: number) =>
+  rpc<CommunityChild[]>('list_children', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось загрузить список детей');
+
+export const adminAddChildrenBulk = (vkId: string, groupId: number, namesText: string) =>
+  rpc<number>('admin_add_children_bulk', { p_vk_id: vkId, p_vk_group_id: groupId, p_names_text: namesText }, 'Не удалось добавить список');
+
+export const adminDeleteChild = (vkId: string, groupId: number, childId: string) =>
+  rpc('admin_delete_child', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId }, 'Не удалось удалить запись');
+
+export const adminUnlinkRepresentative = (vkId: string, groupId: number, repId: string) =>
+  rpc('admin_unlink_representative', { p_vk_id: vkId, p_vk_group_id: groupId, p_rep_id: repId }, 'Не удалось отвязать представителя');
+
+export const selectMyChild = (vkId: string, groupId: number, childId: string, relation: string) =>
+  rpc('select_my_child', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_relation: relation }, 'Не удалось выбрать ребёнка');
+
+export const adminAddChildPoem = (vkId: string, groupId: number, childId: string, title: string, body: string) =>
+  rpc('admin_add_child_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_title: title, p_body: body }, 'Не удалось загрузить работу');
