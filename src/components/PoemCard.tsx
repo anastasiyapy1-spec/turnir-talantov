@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { addReview, deletePoem, deleteReview, toggleLike } from '@/lib/api';
 import { buildShareText, formatMsk, medalForPlace, phaseOfGame } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
+import { checkIsGroupMember } from '@/lib/vk';
 import { parseGameTheme } from '@/lib/themeImage';
 import { shareResult } from '@/lib/vk';
 import type { CurrentUser, Game, PersonInfo, Poem } from '@/lib/types';
@@ -106,6 +107,13 @@ export function PoemCard({
     if (!canVote || liking) return;
     setLiking(true);
     try {
+          if (!poem.liked_by_me && game.subscribers_only && groupId > 0) {
+      const isMember = await checkIsGroupMember(groupId, user.vk_id);
+      if (!isMember) {
+        onError('Голосовать в этом конкурсе могут только подписчики сообщества ВК. Подпишитесь на группу и попробуйте снова.');
+        return;
+      }
+    }
       await toggleLike(user.vk_id, groupId, poem.id);
       onChanged();
     } catch (err) {
