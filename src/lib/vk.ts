@@ -273,17 +273,20 @@ export async function shareResult(text: string): Promise<'shared' | 'copied'> {
 
 export async function shareToChat(text: string, link?: string): Promise<'shared' | 'copied'> {
   const fullText = link && !text.includes(link) ? `${text}\n${link}` : text;
+  try {
+    await navigator.clipboard.writeText(fullText);
+  } catch {
+    /* ignore */
+  }
   const ok = await initVkBridge();
   if (ok) {
     try {
       await bridge.send('VKWebAppShare', link ? { link } : {});
-      await navigator.clipboard.writeText(fullText).catch(() => {});
       return 'shared';
     } catch {
       /* fallback */
     }
   }
-  await navigator.clipboard.writeText(fullText);
   return 'copied';
 }
 
