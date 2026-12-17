@@ -28,7 +28,6 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  adminAddChildPoem,
   adminAddChildrenBulk,
   adminAddPoem,
   adminAddReviewAs,
@@ -53,7 +52,7 @@ import { buildAnthologyText, buildInvitationText, buildResultsListText, buildRes
 import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
 import { displayName, roleLabel, statusLabel } from '@/lib/types';
 import type { AccessMode, AdminUserRow, ContestFormat, CurrentUser, Game, Phase, Poem } from '@/lib/types';
-import { sendText, shareResult, shareToChat } from '@/lib/vk';
+import { fetchGroupsInfoByIds, sendText, shareResult, shareToChat } from '@/lib/vk';
 import { SubscriptionBlock } from './SubscriptionBlock';
 
 const APP_BASE_URL = ['https://vk.ru', 'app54945253'].join('/');
@@ -102,6 +101,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const [gameFormat, setGameFormat] = useState<ContestFormat>('poetry');
   const [gameAccessMode, setGameAccessMode] = useState<AccessMode>('closed');
   const [isKidsContest, setIsKidsContest] = useState(false);
+  const [subscribersOnly, setSubscribersOnly] = useState(false);
   const [allowDisableReviews, setAllowDisableReviews] = useState(true);
   const [maxPoemsPerAuthor, setMaxPoemsPerAuthor] = useState<number>(3);
   const [submissionDeadline, setSubmissionDeadline] = useState('');
@@ -110,12 +110,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
   const [childrenList, setChildrenList] = useState<CommunityChild[]>([]);
   const [bulkChildrenText, setBulkChildrenText] = useState('');
-  const [selectedChildForWork, setSelectedChildForWork] = useState('');
-  const [childWorkTitle, setChildWorkTitle] = useState('');
-  const [childWorkComment, setChildWorkComment] = useState('');
-  const [childWorkImage, setChildWorkImage] = useState('');
-  const [processingChildImg, setProcessingChildImg] = useState(false);
-  const childFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [approveRef, setApproveRef] = useState('');
   const [addAuthorRef, setAddAuthorRef] = useState('');
@@ -219,27 +213,12 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     }
   };
 
-  const handleChildFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setProcessingChildImg(true);
-    try {
-      const compressed = await compressImageFile(file, 1000, 0.8);
-      setChildWorkImage(compressed);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Не удалось прикрепить фото работы');
-    } finally {
-      setProcessingChildImg(false);
-      if (childFileInputRef.current) childFileInputRef.current.value = '';
-    }
-  };
-
   const handleCreateGame = async () => {
     if (!theme.trim() || creating || processingImg) return;
     setCreating(true);
     try {
-      const subIso = isFestival && submissionDeadline ? new Date(submissionDeadline).toISOString() : null;
-      const voteIso = isFestival && votingDeadline ? new Date(votingDeadline).toISOString() : null;
+      const subIso = submissionDeadline ? new Date(submissionDeadline).toISOString() : null;
+      const voteIso = votingDeadline ? new Date(votingDeadline).toISOString() : null;
       const fullTheme = encodeGameTheme(theme, themeImageData);
 
       await createGame(
@@ -253,7 +232,8 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
         isFestival ? maxPoemsPerAuthor : 3,
         subIso,
         voteIso,
-        isKidsContest
+        isKidsContest,
+        subscribersOnly
       );
       setFormat(gameFormat);
       setAccessMode(gameAccessMode);
@@ -301,19 +281,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
       onSuccess(`Добавлено воспитанников: ${added}`);
     });
   };
-
-  const handleAddChildWork = async () => {
-    if (!selectedChildForWork || !childWorkImage) return;
-    await runAction(async () => {
-      const bodyEncoded = encodeGameTheme(childWorkComment.trim() || ' ', childWorkImage);
-      await adminAddChildPoem(user.vk_id, groupId, selectedChildForWork, childWorkTitle.trim(), bodyEncoded);
-      setSelectedChildForWork('');
-      setChildWorkTitle('');
-      setChildWorkComment('');
-      setChildWorkImage('');
-    }, 'Работа ребёнка загружена на выставку');
-  };
-
   const handleAdminAddPoem = async () => {
     if (!addAuthorRef.trim() || !addBody.trim()) return;
     await runAction(async () => {
@@ -401,21 +368,39 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
   const appShareLink = groupId > 0 ? `${APP_BASE_URL}#group=${groupId}` : APP_BASE_URL;
 
+  const buildFullInvite = async () => {
+    if (!cleanCurrentGame) return '';
+    let communityName: string | undefined;
+    if (groupId > 0) {
+      const info = await fetchGroupsInfoByIds([groupId]).catch(() => ({}));
+      communityName = info[groupId]?.name;
+    }
+    return buildInvitationText(cleanCurrentGame, appShareLink, {
+      communityName,
+      organizerName: displayName(user),
+    });
+  };
+
   const handleSendInvite = async () => {
-    if (!cleanCurrentGame) return;
-    const text = buildInvitationText(cleanCurrentGame, appShareLink);
+    const text = await buildFullInvite();
+    if (!text) return;
     try {
       const result = await shareToChat(text, appShareLink);
-      onSuccess(result === 'shared' ? 'Приглашение отправлено' : 'Приглашение скопировано — отправьте в беседу');
+      onSuccess(
+        result === 'shared'
+          ? 'Текст приглашения скопирован в буфер — вставьте его при отправке!'
+          : 'Приглашение скопировано — отправьте в беседу'
+      );
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Не удалось отправить');
     }
   };
 
   const handleCopyInvite = async () => {
-    if (!cleanCurrentGame) return;
+    const text = await buildFullInvite();
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(`${buildInvitationText(cleanCurrentGame, appShareLink)}\n${appShareLink}`);
+      await navigator.clipboard.writeText(text);
       onSuccess('Приглашение скопировано');
     } catch {
       onError('Не удалось скопировать');
@@ -511,7 +496,22 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               <span>
                 <span className="font-semibold">Детский конкурс (по списку воспитанников)</span>
                 <span className="mt-0.5 block text-xs text-stone-600">
-                  Включает яркое солнечное оформление, загрузку работ по списку детей и правило: от каждой семьи голосуют не более 2 человек и не за своего ребёнка.
+                  Включает яркое солнечное оформление, загрузку работ по списку детей на главном экране и правило: от каждой семьи голосуют не более 2 человек и не за своего ребёнка.
+                </span>
+              </span>
+            </label>
+
+            <label className="font-ui flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-800">
+              <input
+                type="checkbox"
+                checked={subscribersOnly}
+                onChange={(e) => setSubscribersOnly(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-emerald-800"
+              />
+              <span>
+                <span className="font-semibold">Голосуют только подписчики сообщества</span>
+                <span className="mt-0.5 block text-xs text-stone-500">
+                  Участвовать может любой одобренный пользователь, но голосовать за работы смогут только подписчики вашей группы ВК.
                 </span>
               </span>
             </label>
@@ -613,56 +613,55 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               </div>
             </div>
 
+            <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5">
+              <p className="font-ui text-xs font-semibold text-stone-800">Сроки приёма и голосования</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="font-ui mb-1 block text-xs text-stone-600">Окончание приёма работ</label>
+                  <input
+                    type="datetime-local"
+                    value={submissionDeadline}
+                    onChange={(e) => setSubmissionDeadline(e.target.value)}
+                    className="input bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="font-ui mb-1 block text-xs text-stone-600">Окончание голосования</label>
+                  <input
+                    type="datetime-local"
+                    value={votingDeadline}
+                    onChange={(e) => setVotingDeadline(e.target.value)}
+                    className="input bg-white text-xs"
+                  />
+                </div>
+              </div>
+              <p className="font-ui text-[11px] text-stone-500">
+                Если оставить даты пустыми, сработает стандартное расписание (приём до пятницы 12:00 МСК, голосование до субботы 12:00 МСК).
+              </p>
+            </div>
+
             {isFestival && (
-              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
                 <p className="font-ui flex items-center gap-1.5 text-xs font-semibold text-amber-900">
                   <Crown className="h-3.5 w-3.5 text-amber-600" />
-                  Настройки тарифа «Фестиваль»
+                  Максимум работ от одного участника (тариф «Фестиваль»)
                 </p>
-
-                <div>
-                  <label className="font-ui mb-1 block text-xs text-stone-600">Максимум работ от одного участника</label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[1, 2, 3, 5].map((cnt) => (
-                      <button
-                        key={cnt}
-                        type="button"
-                        onClick={() => setMaxPoemsPerAuthor(cnt)}
-                        className={`font-ui rounded-xl border py-2 text-xs font-semibold transition ${
-                          maxPoemsPerAuthor === cnt
-                            ? 'border-emerald-700 bg-emerald-800 text-white'
-                            : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                        }`}
-                      >
-                        {cnt}
-                      </button>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {[1, 2, 3, 5].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setMaxPoemsPerAuthor(cnt)}
+                      className={`font-ui rounded-xl border py-2 text-xs font-semibold transition ${
+                        maxPoemsPerAuthor === cnt
+                          ? 'border-emerald-700 bg-emerald-800 text-white'
+                          : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                      }`}
+                    >
+                      {cnt}
+                    </button>
+                  ))}
                 </div>
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div>
-                    <label className="font-ui mb-1 block text-xs text-stone-600">Окончание приёма работ</label>
-                    <input
-                      type="datetime-local"
-                      value={submissionDeadline}
-                      onChange={(e) => setSubmissionDeadline(e.target.value)}
-                      className="input bg-white text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-ui mb-1 block text-xs text-stone-600">Окончание голосования</label>
-                    <input
-                      type="datetime-local"
-                      value={votingDeadline}
-                      onChange={(e) => setVotingDeadline(e.target.value)}
-                      className="input bg-white text-xs"
-                    />
-                  </div>
-                </div>
-                <p className="font-ui text-[11px] text-stone-500">
-                  Если оставить даты пустыми, сработает стандартное расписание (приём до пятницы 12:00 МСК, голосование до субботы 12:00 МСК).
-                </p>
               </div>
             )}
 
@@ -683,6 +682,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           </div>
         )}
       </div>
+
       <div className="card overflow-hidden border-amber-200">
         <button
           type="button"
@@ -691,7 +691,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
         >
           <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
             <Baby className="h-4 w-4 text-amber-600" />
-            Список воспитанников и работы детей
+            Список воспитанников группы
             {childrenList.length > 0 && (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                 {childrenList.length}
@@ -703,77 +703,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
         {openSection === 'kids' && (
           <div className="space-y-4 border-t border-stone-100 p-5">
-            {cleanCurrentGame && phase === 'submission' && childrenList.length > 0 && (
-              <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
-                <p className="font-ui text-xs font-semibold text-emerald-950">
-                  Загрузить работу ребёнка в выпуск №{cleanCurrentGame.number}
-                </p>
-                <select
-                  value={selectedChildForWork}
-                  onChange={(e) => setSelectedChildForWork(e.target.value)}
-                  className="input bg-white text-xs"
-                >
-                  <option value="">— Выберите ребёнка из списка —</option>
-                  {childrenList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.child_name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={childWorkTitle}
-                  onChange={(e) => setChildWorkTitle(e.target.value)}
-                  placeholder="Название поделки или рисунка (необязательно)"
-                  maxLength={200}
-                  className="input bg-white text-xs"
-                />
-                <input
-                  ref={childFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handleChildFileChange(e)}
-                  className="hidden"
-                />
-                {!childWorkImage ? (
-                  <button
-                    type="button"
-                    onClick={() => childFileInputRef.current?.click()}
-                    disabled={processingChildImg}
-                    className="btn-secondary w-full justify-center bg-white text-xs"
-                  >
-                    {processingChildImg ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4 text-emerald-700" />}
-                    {processingChildImg ? 'Обрабатываем фото…' : 'Выбрать фото работы ребёнка'}
-                  </button>
-                ) : (
-                  <div className="space-y-2 rounded-xl border border-stone-200 bg-white p-2.5">
-                    <img src={childWorkImage} alt="Фото работы" className="mx-auto max-h-56 rounded-lg object-contain" />
-                    <button
-                      type="button"
-                      onClick={() => setChildWorkImage('')}
-                      className="btn-danger w-full py-1.5 text-xs"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Убрать фото
-                    </button>
-                  </div>
-                )}
-                <input
-                  value={childWorkComment}
-                  onChange={(e) => setChildWorkComment(e.target.value)}
-                  placeholder="Примечание к работе (необязательно)"
-                  maxLength={500}
-                  className="input bg-white text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleAddChildWork()}
-                  disabled={busy || !selectedChildForWork || !childWorkImage || processingChildImg}
-                  className="btn-primary w-full text-xs"
-                >
-                  Опубликовать работу на конкурс
-                </button>
-              </div>
-            )}
+            <p className="font-ui rounded-xl bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
+              Загрузить фото работ детей можно прямо на вкладке <strong>«Текущий конкурс»</strong>. Здесь ведётся список группы и контроль представителей семьи.
+            </p>
 
             <div className="space-y-2">
               <p className="font-ui text-xs font-medium text-stone-600">Добавить воспитанников (каждого с новой строки)</p>
@@ -842,9 +774,10 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                               }
                               disabled={busy}
                               title="Отвязать представителя"
-                              className="text-stone-400 hover:text-red-600"
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-red-600 hover:bg-red-50"
                             >
-                              <X className="h-3.5 w-3.5" />
+                              <X className="h-3 w-3" />
+                              Отвязать
                             </button>
                           </div>
                         ))}
@@ -859,7 +792,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           </div>
         )}
       </div>
-
       <div className="card overflow-hidden">
         <button
           type="button"
@@ -889,13 +821,13 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
             </div>
 
             <button onClick={handleSaveSettings} disabled={savingSettings} className="btn-primary w-full">
-                           {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Сохранить ссылку
             </button>
           </div>
         )}
       </div>
- 
+
       {cleanCurrentGame && (
         <div className="card overflow-hidden">
           <button
@@ -1083,9 +1015,10 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   }, 'Участник добавлен и одобрен')
                 }
                 disabled={busy || !approveRef.trim()}
-                className="btn-primary shrink-0 px-3.5"
+                className="btn-primary shrink-0 px-3.5 text-xs"
               >
                 <UserPlus className="h-4 w-4" />
+                Добавить
               </button>
             </div>
 
@@ -1093,32 +1026,39 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               <div className="space-y-2">
                 <p className="font-ui text-xs font-medium text-amber-800">Ожидают одобрения ({pendingUsers.length})</p>
                 {pendingUsers.map((row) => (
-                  <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/40 px-3 py-2">
+                  <div key={row.vk_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/40 px-3 py-2.5">
                     <a
                       href={`${VK_PROFILE_BASE}${row.vk_id}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-ui flex min-w-0 items-center gap-1.5 text-sm font-medium text-stone-800 hover:underline"
+                      className="font-ui flex min-w-0 items-center gap-2.5 text-sm font-medium text-stone-800 hover:underline"
                     >
+                      {row.photo_url ? (
+                        <img src={row.photo_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-200/80 text-xs font-bold text-amber-900">
+                          {displayName(row).charAt(0).toUpperCase()}
+                        </span>
+                      )}
                       <span className="truncate">{displayName(row)}</span>
                       <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
                     </a>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex shrink-0 gap-1.5">
                       <button
                         onClick={() => runAction(() => approveUser(user.vk_id, groupId, row.vk_id), 'Заявка одобрена')}
                         disabled={busy}
                         className="btn-primary px-2.5 py-1 text-xs"
-                        title="Одобрить"
                       >
                         <UserCheck className="h-3.5 w-3.5" />
+                        Одобрить
                       </button>
                       <button
                         onClick={() => runAction(() => rejectUser(user.vk_id, groupId, row.vk_id), 'Заявка отклонена')}
                         disabled={busy}
                         className="btn-danger px-2.5 py-1 text-xs"
-                        title="Отклонить"
                       >
                         <UserMinus className="h-3.5 w-3.5" />
+                        Отклонить
                       </button>
                     </div>
                   </div>
@@ -1129,44 +1069,53 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
             {loading ? (
               <p className="font-ui text-center text-xs text-stone-400">Загрузка…</p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {otherUsers.map((row) => {
                   const isMe = row.vk_id === user.vk_id;
                   return (
-                    <div key={row.vk_id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2">
-                      <div className="min-w-0">
-                        <a
-                          href={`${VK_PROFILE_BASE}${row.vk_id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-ui flex items-center gap-1 text-sm font-medium text-stone-800 hover:underline"
-                        >
-                          <span className="truncate">{displayName(row)}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
-                        </a>
-                        <p className="font-ui text-[11px] text-stone-500">
-                          {roleLabel(row.role)} · {statusLabel(row.status)}
-                        </p>
+                    <div key={row.vk_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {row.photo_url ? (
+                          <img src={row.photo_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                        ) : (
+                          <span className="font-ui flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-900">
+                            {displayName(row).charAt(0).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <a
+                            href={`${VK_PROFILE_BASE}${row.vk_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-ui flex items-center gap-1 text-sm font-medium text-stone-800 hover:underline"
+                          >
+                            <span className="truncate">{displayName(row)}</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 text-stone-400" />
+                          </a>
+                          <p className="font-ui text-[11px] text-stone-500">
+                            {roleLabel(row.role)} · {statusLabel(row.status)}
+                          </p>
+                        </div>
                       </div>
                       {!isMe && (
-                        <div className="flex shrink-0 gap-1">
+                        <div className="flex shrink-0 flex-wrap gap-1.5">
                           {row.status !== 'approved' ? (
                             <button
                               onClick={() => runAction(() => approveUser(user.vk_id, groupId, row.vk_id), 'Одобрен')}
                               disabled={busy}
                               className="btn-secondary px-2.5 py-1 text-xs"
-                              title="Одобрить"
                             >
                               <UserCheck className="h-3.5 w-3.5 text-emerald-700" />
+                              Одобрить
                             </button>
                           ) : (
                             <button
                               onClick={() => runAction(() => blockUser(user.vk_id, groupId, row.vk_id), 'Заблокирован')}
                               disabled={busy}
                               className="btn-danger px-2.5 py-1 text-xs"
-                              title="Заблокировать"
                             >
                               <Ban className="h-3.5 w-3.5" />
+                              Заблокировать
                             </button>
                           )}
                           {isAdmin && (
@@ -1179,9 +1128,18 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                               }
                               disabled={busy}
                               className="btn-secondary px-2.5 py-1 text-xs"
-                              title={row.role === 'admin' ? 'Снять права админа' : 'Сделать админом'}
                             >
-                              {row.role === 'admin' ? <ShieldOff className="h-3.5 w-3.5" /> : <Shield className="h-3.5 w-3.5" />}
+                              {row.role === 'admin' ? (
+                                <>
+                                  <ShieldOff className="h-3.5 w-3.5" />
+                                  Снять админа
+                                </>
+                              ) : (
+                                <>
+                                  <Shield className="h-3.5 w-3.5" />
+                                  Сделать админом
+                                </>
+                              )}
                             </button>
                           )}
                         </div>
