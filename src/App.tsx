@@ -108,6 +108,22 @@ export function App() {
   const [testStandEntered, setTestStandEntered] = useState(false);
   const [inspectMode, setInspectMode] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme());
+    const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleCloseOnboarding = () => {
+    setOnboardingOpen(false);
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
 
   const isKidsContest = Boolean(groupId > 0 && state?.game?.is_kids_contest);
 
@@ -415,11 +431,12 @@ export function App() {
   );
 
   const rawChatUrl = community?.chat_url?.trim() ?? '';
+  const defaultGroupHref = groupId > 0 ? `${['https://vk.com', 'club'].join('/')}${groupId}` : '';
   const headerChatHref = rawChatUrl
     ? /^https?:\/\//i.test(rawChatUrl)
       ? rawChatUrl
       : `https://${rawChatUrl}`
-    : '';
+    : defaultGroupHref;
 
   const handleCommunityButtonClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!headerChatHref) {
@@ -454,7 +471,8 @@ export function App() {
   return (
     <div className="min-h-screen bg-stone-50 pb-12">
       <Toast message={toast} onClose={() => setToast(null)} />
-
+      {onboardingOpen && <OnboardingModal onClose={handleCloseOnboarding} />}
+      
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 py-3 pl-4 pr-24 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
