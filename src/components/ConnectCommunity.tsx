@@ -18,7 +18,6 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
-  Trophy,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -128,6 +127,7 @@ interface Props {
   onOpenExisting: (existingGroupId: number, asAdmin: boolean) => Promise<void>;
   onOpenTestStand: () => void;
   onOpenPlatform: () => void;
+  onOpenOnboarding?: () => void;
   onError: (message: string) => void;
 }
 
@@ -138,6 +138,7 @@ export function ConnectCommunity({
   onOpenExisting,
   onOpenTestStand,
   onOpenPlatform,
+  onOpenOnboarding,
   onError,
 }: Props) {
   const [connecting, setConnecting] = useState(false);
@@ -153,11 +154,11 @@ export function ConnectCommunity({
   const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
   const [joinRef, setJoinRef] = useState('');
   const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>(null);
-  const [aboutOpen, setAboutOpen] = useState(false);
 
   const toggleRole = (role: 'participant' | 'organizer') => {
     setOpenRole((prev) => (prev === role ? null : role));
   };
+
   const loadCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     try {
@@ -372,53 +373,29 @@ export function ConnectCommunity({
       </div>
     );
   };
+
   return (
     <div className="space-y-4">
-      <section className="overflow-hidden rounded-2xl bg-emerald-900 px-6 py-7 text-center text-white shadow-md">
-        <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-emerald-100 ring-1 ring-white/20">
-          <Trophy className="h-6 w-6" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Турнир талантов</h1>
-        <p className="font-ui mx-auto mt-2.5 max-w-md text-xs leading-relaxed text-white/90 sm:text-sm">
-          Площадка честных творческих конкурсов ВКонтакте. Делитесь стихами, рассказами, фотографиями и рисунками, голосуйте за лучшие работы инкогнито и собирайте свой творческий сборник.
-        </p>
-
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {onOpenOnboarding && (
           <button
             type="button"
-            onClick={() => setAboutOpen((prev) => !prev)}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/25 transition hover:bg-white/25"
+            onClick={onOpenOnboarding}
+            className="btn-secondary flex-1 justify-center text-xs"
           >
-            <HelpCircle className="h-3.5 w-3.5 text-amber-200" />
+            <HelpCircle className="h-3.5 w-3.5 text-emerald-700" />
             Как всё устроено
           </button>
-          <button
-            type="button"
-            onClick={() => void handleAddShortcut()}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-stone-900 shadow-sm transition hover:bg-stone-100"
-          >
-            <Smartphone className="h-3.5 w-3.5 text-emerald-800" />
-            Ярлык на рабочий стол
-          </button>
-        </div>
-
-        {aboutOpen && (
-          <div className="font-ui mx-auto mt-4 max-w-md rounded-xl bg-black/25 p-4 text-left text-xs text-white ring-1 ring-white/20">
-            <p className="font-semibold text-white">Три шага каждого конкурса:</p>
-            <ul className="mt-2 space-y-1.5 text-white/90">
-              <li>
-                <span className="font-semibold text-amber-300">1. Приём работ инкогнито:</span> авторы отправляют стихи, прозу, фото или рисунки по теме выпуска — имена скрыты.
-              </li>
-              <li>
-                <span className="font-semibold text-amber-300">2. Тайное голосование:</span> участники читают, смотрят, голосуют за понравившиеся работы и оставляют анонимные рецензии.
-              </li>
-              <li>
-                <span className="font-semibold text-amber-300">3. Итоги и сборник:</span> имена раскрываются, определяются победители, а все работы сохраняются в личный сборник автора.
-              </li>
-            </ul>
-          </div>
         )}
-      </section>
+        <button
+          type="button"
+          onClick={() => void handleAddShortcut()}
+          className="btn-secondary flex-1 justify-center text-xs"
+        >
+          <Smartphone className="h-3.5 w-3.5 text-emerald-700" />
+          Ярлык на рабочий стол
+        </button>
+      </div>
 
       <div className="card overflow-hidden border-emerald-200">
         <button
