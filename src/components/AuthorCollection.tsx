@@ -4,6 +4,7 @@ import { getAuthorCollection } from '@/lib/api';
 import { placeByPoemId } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
 import { buildPersonalCollectionText } from '@/lib/texts';
+import { parseGameTheme } from '@/lib/themeImage';
 import { sendText } from '@/lib/vk';
 import type { CollectionGame, ContestFormat, PersonInfo, Poem } from '@/lib/types';
 import { displayName, plural } from '@/lib/types';
@@ -54,20 +55,25 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
     setLoading(true);
     (async () => {
       try {
-        const list = await getAuthorCollection(viewerVkId, groupId, author.vk_id);
+        const rawList = await getAuthorCollection(viewerVkId, groupId, author.vk_id);
         if (cancelled) return;
+        const list = Array.isArray(rawList) ? rawList : [];
         const merged: CollectionGame[] = [];
-        if (isSelf && currentGame && currentPoems.length > 0) {
-          const own = currentPoems.filter((p) => p.author?.vk_id === author.vk_id);
+        if (isSelf && currentGame && Array.isArray(currentPoems) && currentPoems.length > 0) {
+          const own = currentPoems.filter((p) => p.is_mine || p.author?.vk_id === author.vk_id);
           if (own.length > 0) merged.push({ ...currentGame, finished: false, poems: own });
         }
         for (const g of list) {
+          if (!g || !Array.isArray(g.poems)) continue;
           if (merged.some((m) => m.number === g.number && !g.finished)) continue;
           merged.push(g);
         }
         setGames(merged);
       } catch (err) {
-        if (!cancelled) onError(err instanceof Error ? err.message : 'Ошибка загрузки сборника');
+        if (!cancelled) {
+          setGames([]);
+          onError(err instanceof Error ? err.message : 'Ошибка загрузки сборника');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -79,12 +85,12 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
 
   const placeMaps = useMemo(() => {
     const maps = new Map<number, Map<string, number>>();
-    for (const g of games ?? []) maps.set(g.number, placeByPoemId(g.poems));
+    for (const g of games ?? []) maps.set(g.number, placeByPoemId(Array.isArray(g.poems) ? g.poems : []));
     return maps;
   }, [games]);
 
   const entries = useMemo(
-    () => (games ?? []).flatMap((g) => g.poems.map((p) => ({ game: g, poem: p }))),
+    () => (games ?? []).flatMap((g) => (Array.isArray(g.poems) ? g.poems : []).map((p) => ({ game: g, poem: p }))),
     [games]
   );
 
@@ -99,7 +105,11 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
       await navigator.clipboard.writeText(
         buildPersonalCollectionText(
           displayName(author),
-          entries.map((e) => ({ gameNumber: e.game.number, gameTheme: e.game.theme, poem: e.poem })),
+          entries.map((e) => ({
+            gameNumber: e.game.number,
+            gameTheme: parseGameTheme(e.game.theme).title,
+            poem: { ...e.poem, body: parseGameTheme(e.poem.body).title },
+          })),
           format
         )
       );
@@ -112,7 +122,8 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
   };
 
   const sendPoem = async (poem: Poem) => {
-    const text = [poem.title || `${terms.itemNumberLabel}${poem.number}`, '', poem.body].join('\n');
+    const parsedBody = parseGameTheme(poem.body);
+    const text = [poem.title || `${terms.itemNumberLabel}${poem.number}`, '', parsedBody.title].join('\n');
     try {
       const result = await sendText(text);
       if (result === 'copied' && onSuccess) onSuccess('Текст готов к отправке и скопирован в буфер обмена');
@@ -120,7 +131,6 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
       onError(`Не удалось отправить или скопировать ${terms.workNominative === 'текст песни' ? 'текст' : terms.workNominative}`);
     }
   };
-
   return (
     <div className="space-y-4">
       <button onClick={onBack} className="btn-secondary">
@@ -174,13 +184,17 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
         entries.map(({ game, poem }) => {
           const place = game.finished ? placeMaps.get(game.number)?.get(poem.id) : undefined;
           const style = place ? PLACE_STYLES[place] : null;
+          const reviews = Array.isArray(poem.reviews) ? poem.reviews : [];
           const reviewsOpen = openReviews[poem.id] ?? false;
+          const parsedGame = parseGameTheme(game.theme);
+          const parsedWork = parseGameTheme(poem.body);
+
           return (
             <article key={poem.id} className={`card animate-fade-up overflow-hidden ${style ? style.frame : ''}`}>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
                 <div className="min-w-0">
                   <p className="font-ui text-sm font-semibold text-emerald-900">
-                    Выпуск №{game.number} — Тема: «{game.theme}»
+                    Выпуск №{game.number} — Тема: «{parsedGame.title}»
                   </p>
                   {!game.finished && (
                     <p className="font-ui text-xs text-amber-700">В текущем выпуске (скрыто от других до итогов)</p>
@@ -203,7 +217,23 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
 
               <div className="px-5 py-4">
                 {poem.title && <h3 className="mb-2 text-lg font-semibold leading-tight text-stone-900">{poem.title}</h3>}
-                <p className="poem-text text-[15px] text-stone-800">{poem.body}</p>
+                {parsedWork.imageUrl && (
+                  <a
+                    href={parsedWork.imageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mb-3 block overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
+                  >
+                    <img
+                      src={parsedWork.imageUrl}
+                      alt={poem.title || 'Графическая работа'}
+                      className="mx-auto max-h-80 w-full object-contain"
+                    />
+                  </a>
+                )}
+                {parsedWork.title.trim() && (
+                  <p className="poem-text text-[15px] text-stone-800">{parsedWork.title}</p>
+                )}
                 {isSelf && (
                   <button onClick={() => sendPoem(poem)} className="btn-secondary mt-3 text-xs">
                     <Send className="h-3.5 w-3.5" />
@@ -212,18 +242,18 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
                 )}
               </div>
 
-              {poem.reviews.length > 0 && (
+              {reviews.length > 0 && (
                 <div className="border-t border-stone-100">
                   <button
                     onClick={() => setOpenReviews((prev) => ({ ...prev, [poem.id]: !reviewsOpen }))}
                     className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
                   >
-                    <span>Рецензии ({poem.reviews.length})</span>
+                    <span>Рецензии ({reviews.length})</span>
                     {reviewsOpen ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
                   </button>
                   {reviewsOpen && (
                     <div className="space-y-2 bg-stone-50/60 px-5 pb-3">
-                      {poem.reviews.map((review) => (
+                      {reviews.map((review) => (
                         <div key={review.id} className="rounded-xl bg-white px-3.5 py-2.5">
                           <p className="text-sm leading-relaxed text-stone-700">{review.body}</p>
                         </div>
