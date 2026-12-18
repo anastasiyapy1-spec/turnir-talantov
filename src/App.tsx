@@ -28,6 +28,7 @@ import { EmptyState } from './components/EmptyState';
 import { GamesArchive } from './components/GamesArchive';
 import { KidsSelectorBanner } from './components/KidsSelectorBanner';
 import { PoemCard } from './components/PoemCard';
+import { OnboardingModal } from './components/OnboardingModal';
 import { SubmitPoemForm } from './components/SubmitPoemForm';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { Toast, type ToastMessage } from './components/Toast';
