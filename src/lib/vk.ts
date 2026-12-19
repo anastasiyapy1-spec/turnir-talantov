@@ -259,12 +259,14 @@ function copyFallback(text: string): boolean {
   try {
     const ta = document.createElement('textarea');
     ta.value = text;
+    ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
     ta.style.left = '-9999px';
     ta.style.top = '0';
     document.body.appendChild(ta);
     ta.focus();
     ta.select();
+    ta.setSelectionRange(0, text.length);
     const ok = document.execCommand('copy');
     document.body.removeChild(ta);
     return ok;
@@ -279,16 +281,6 @@ export async function copyTextSafe(text: string): Promise<void> {
 }
 
 export async function shareResult(text: string): Promise<'shared' | 'copied'> {
-  await copyTextSafe(text).catch(() => {});
-  const ok = await initVkBridge();
-  if (ok) {
-    try {
-      await bridge.send('VKWebAppShowWallPostBox', { message: text });
-      return 'shared';
-    } catch {
-      /* fallback */
-    }
-  }
   await copyTextSafe(text);
   return 'copied';
 }
@@ -310,16 +302,6 @@ export async function shareToChat(text: string, link?: string): Promise<'shared'
 }
 
 export async function sendText(text: string): Promise<'shared' | 'copied'> {
-  await copyTextSafe(text).catch(() => {});
-  const ok = await initVkBridge();
-  if (ok) {
-    try {
-      await bridge.send('VKWebAppShowWallPostBox', { message: text });
-      return 'shared';
-    } catch {
-      /* fallback */
-    }
-  }
   await copyTextSafe(text);
   return 'copied';
 }
