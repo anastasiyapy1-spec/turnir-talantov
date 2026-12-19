@@ -154,7 +154,6 @@ export function subscribeToFragmentGroup(onGroupChange: (newGroupId: number) => 
     bridge.unsubscribe(handler as never);
   };
 }
-
 export async function addAppToCommunity(): Promise<number> {
   await initVkBridge();
   const res = await bridge.send('VKWebAppAddToCommunity');
@@ -256,8 +255,31 @@ export async function fetchGroupsInfoByIds(groupIds: number[]): Promise<Record<n
     return {};
   }
 }
+function copyFallback(text: string): boolean {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function copyTextSafe(text: string): Promise<void> {
+  if (copyFallback(text)) return;
+  await navigator.clipboard.writeText(text);
+}
 
 export async function shareResult(text: string): Promise<'shared' | 'copied'> {
+  await copyTextSafe(text).catch(() => {});
   const ok = await initVkBridge();
   if (ok) {
     try {
@@ -267,17 +289,13 @@ export async function shareResult(text: string): Promise<'shared' | 'copied'> {
       /* fallback */
     }
   }
-  await navigator.clipboard.writeText(text);
+  await copyTextSafe(text);
   return 'copied';
 }
 
 export async function shareToChat(text: string, link?: string): Promise<'shared' | 'copied'> {
   const fullText = link && !text.includes(link) ? `${text}\n${link}` : text;
-  try {
-    await navigator.clipboard.writeText(fullText);
-  } catch {
-    /* ignore */
-  }
+  await copyTextSafe(fullText).catch(() => {});
   const ok = await initVkBridge();
   if (ok) {
     try {
@@ -287,10 +305,12 @@ export async function shareToChat(text: string, link?: string): Promise<'shared'
       /* fallback */
     }
   }
+  await copyTextSafe(fullText);
   return 'copied';
 }
 
 export async function sendText(text: string): Promise<'shared' | 'copied'> {
+  await copyTextSafe(text).catch(() => {});
   const ok = await initVkBridge();
   if (ok) {
     try {
@@ -300,9 +320,10 @@ export async function sendText(text: string): Promise<'shared' | 'copied'> {
       /* fallback */
     }
   }
-  await navigator.clipboard.writeText(text);
+  await copyTextSafe(text);
   return 'copied';
 }
+
 export async function checkIsGroupMember(groupId: number, userVkId: string): Promise<boolean> {
   if (groupId <= 0 || !/^\d+$/.test(userVkId)) return true;
   const ok = await initVkBridge();
@@ -340,5 +361,21 @@ export async function checkIsGroupMember(groupId: number, userVkId: string): Pro
     return true;
   } catch {
     return true;
+  }
+}
+
+export async function toggleVkNotifications(enable: boolean): Promise<boolean> {
+  const ok = await initVkBridge();
+  if (!ok) return enable;
+  try {
+    if (enable) {
+      const res = await bridge.send('VKWebAppAllowNotifications');
+      return res?.result === true;
+    } else {
+      await bridge.send('VKWebAppDenyNotifications');
+      return false;
+    }
+  } catch {
+    return enable;
   }
 }
