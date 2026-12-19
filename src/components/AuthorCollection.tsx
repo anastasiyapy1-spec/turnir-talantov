@@ -1,4 +1,4 @@
-import { ArrowLeft, BookCopy, ChevronDown, ChevronUp, Heart, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, BookCopy, ChevronDown, ChevronUp, Download, Heart, Loader2, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getAuthorCollection } from '@/lib/api';
 import { placeByPoemId } from '@/lib/phase';
@@ -41,6 +41,14 @@ function medalForPlace(place: number): string {
   if (place === 1) return '🥇';
   if (place === 2) return '🥈';
   return '🥉';
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 export function AuthorCollection({ viewerVkId, groupId, format, author, currentGame, currentPoems, isSelf, onBack, onError, onSuccess }: Props) {
@@ -98,6 +106,7 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
   const totalPoems = entries.length;
   const prizeCount = finishedEntries.filter((e) => placeMaps.get(e.game.number)?.has(e.poem.id)).length;
   const totalVotes = finishedEntries.reduce((sum, e) => sum + e.poem.likes_count, 0);
+  const hasImages = entries.some((e) => Boolean(parseGameTheme(e.poem.body).imageUrl));
 
   const copyAll = async () => {
     setCopying(true);
@@ -118,12 +127,48 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
         format
       );
       await copyTextSafe(text);
-      if (onSuccess) onSuccess('Сборник скопирован в буфер обмена');
+      if (onSuccess) onSuccess('Текстовый список сборника скопирован в буфер обмена');
     } catch {
       onError('Не удалось скопировать в буфер обмена');
     } finally {
       setCopying(false);
     }
+  };
+
+  const downloadHtmlAlbum = () => {
+    const authorTitle = escapeHtml(displayName(author));
+    const cardsHtml = entries
+      .map(({ game, poem }) => {
+        const parsedGame = parseGameTheme(game.theme);
+        const parsedWork = parseGameTheme(poem.body);
+        const place = game.finished ? placeMaps.get(game.number)?.get(poem.id) : undefined;
+        const imgTag = parsedWork.imageUrl
+          ? `<img src="${parsedWork.imageUrl}" alt="" style="max-width:100%;max-height:520px;border-radius:12px;margin:12px 0;display:block;" />`
+          : '';
+        const textTag = parsedWork.title.trim()
+          ? `<p style="white-space:pre-wrap;line-height:1.6;color:#292524;">${escapeHtml(parsedWork.title)}</p>`
+          : '';
+        return `
+          <div style="background:#fff;border:1px solid #e7e5e4;border-radius:16px;padding:20px;margin-bottom:18px;">
+            <div style="font-size:13px;color:#065f46;font-weight:600;">
+              Выпуск №${game.number} — «${escapeHtml(parsedGame.title)}» ${place ? `· ${medalForPlace(place)} ${place} место` : ''}
+            </div>
+            ${poem.title ? `<h2 style="margin:8px 0;font-size:20px;color:#1c1917;">${escapeHtml(poem.title)}</h2>` : ''}
+            ${imgTag}
+            ${textTag}
+          </div>`;
+      })
+      .join('');
+
+    const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Сборник — ${authorTitle}</title></head><body style="font-family:sans-serif;background:#fafaf9;color:#1c1917;max-width:720px;margin:24px auto;padding:0 16px;"><h1>Творческий сборник: ${authorTitle}</h1><p style="color:#57534e;">Работ: ${totalPoems} · Призовых мест: ${prizeCount} · Голосов: ${totalVotes}</p>${cardsHtml}</body></html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sbornik-${author.vk_id}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    if (onSuccess) onSuccess('Сборник со всеми картинками сохранён в файл (.html)');
   };
 
   const sendPoem = async (poem: Poem) => {
@@ -134,7 +179,7 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
     const text = [poem.title || `${terms.itemNumberLabel}${poem.number}`, '', workText].filter(Boolean).join('\n');
     try {
       await copyTextSafe(text);
-      if (onSuccess) onSuccess('Работа скопирована в буфер обмена — вставьте её в запись или сообщение');
+      if (onSuccess) onSuccess('Описание работы скопировано в буфер обмена');
     } catch {
       onError('Не удалось скопировать работу');
     }
@@ -166,10 +211,18 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
           {terms.countLabel}: {totalPoems} • Призовых мест: {prizeCount} • Всего голосов: {totalVotes}
         </p>
         {isSelf && totalPoems > 0 && (
-          <button onClick={copyAll} disabled={copying} className="btn-secondary mt-3 w-full">
-            {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookCopy className="h-4 w-4" />}
-            Скопировать весь сборник
-          </button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {hasImages && (
+              <button type="button" onClick={downloadHtmlAlbum} className="btn-primary flex-1 text-xs">
+                <Download className="h-4 w-4" />
+                Скачать альбом с картинками
+              </button>
+            )}
+            <button onClick={copyAll} disabled={copying} className="btn-secondary flex-1 text-xs">
+              {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookCopy className="h-4 w-4" />}
+              Скопировать текст
+            </button>
+          </div>
         )}
       </section>
 
@@ -243,10 +296,22 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
                   <p className="poem-text text-[15px] text-stone-800">{parsedWork.title}</p>
                 )}
                 {isSelf && (
-                  <button onClick={() => sendPoem(poem)} className="btn-secondary mt-3 text-xs">
-                    <Send className="h-3.5 w-3.5" />
-                    {terms.sendItem}
-                  </button>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {parsedWork.imageUrl && (
+                      <a
+                        href={parsedWork.imageUrl}
+                        download={`${poem.title || `rabota-${poem.number}`}.jpg`}
+                        className="btn-secondary text-xs"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Скачать фото
+                      </a>
+                    )}
+                    <button onClick={() => sendPoem(poem)} className="btn-secondary text-xs">
+                      <Send className="h-3.5 w-3.5" />
+                      Скопировать описание
+                    </button>
+                  </div>
                 )}
               </div>
 
