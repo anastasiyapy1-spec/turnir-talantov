@@ -614,3 +614,14 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
                   <span>{formatMsk(err.created_at)}</span>
                 </div>
                 <p className="mt-1 font-medium text-red-900">{err.message}</p>
+                <p className="mt-0.5 text-stone-500">
+                  Группа: {err.vk_group_id ?? '—'} · Пользователь: {err.vk_id ?? '—'}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
