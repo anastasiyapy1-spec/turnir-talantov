@@ -474,10 +474,16 @@ export const parentAddChildPoem = (vkId: string, groupId: number, childId: strin
     'Не удалось загрузить работу'
   );
 
-export const submitSupportTicket = (vkId: string, groupId: number, subject: string, message: string) =>
+export const submitSupportTicket = (
+  vkId: string,
+  groupId: number,
+  subject: string,
+  message: string,
+  imageUrl: string = ''
+) =>
   rpc(
     'submit_support_ticket',
-    { p_vk_id: vkId, p_vk_group_id: groupId, p_subject: subject, p_message: message },
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_subject: subject, p_message: message, p_image_url: imageUrl },
     'Не удалось отправить обращение'
   );
 
@@ -489,6 +495,7 @@ export interface SupportTicketRow {
   last_name: string;
   subject: string;
   message: string;
+  image_url?: string;
   status: 'open' | 'resolved';
   created_at: string;
 }
