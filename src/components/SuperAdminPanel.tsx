@@ -616,3 +616,39 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
 
       <div className="card p-5">
         <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <AlertTriangle className="h-4 w-4 text-red-600" />
+            Журнал сбоев ({data.errors.length})
+          </h3>
+          {data.errors.length > 0 && (
+            <button
+              onClick={() => run(() => clearAppErrors(vkId), 'Журнал очищен')}
+              disabled={busy}
+              className="btn-secondary px-3 py-1 text-xs"
+            >
+              Очистить
+            </button>
+          )}
+        </div>
+        {data.errors.length === 0 ? (
+          <p className="font-ui text-xs text-stone-400">Ошибок не зафиксировано.</p>
+        ) : (
+          <div className="space-y-2">
+            {data.errors.map((err) => (
+              <div key={err.id} className="rounded-xl border border-red-100 bg-red-50/40 p-3 text-xs">
+                <div className="flex justify-between text-stone-400">
+                  <span>{err.context}</span>
+                  <span>{formatMsk(err.created_at)}</span>
+                </div>
+                <p className="mt-1 font-medium text-red-900">{err.message}</p>
+                <p className="mt-0.5 text-stone-500">
+                  Группа: {err.vk_group_id ?? '—'} · Пользователь: {err.vk_id ?? '—'}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
