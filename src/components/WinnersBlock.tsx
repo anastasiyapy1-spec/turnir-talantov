@@ -135,7 +135,6 @@ export function WinnersBlock({
   };
 
   const previewItem = allDiplomaItems[0];
-
   return (
     <>
       <section className="card animate-fade-up border-amber-300 bg-gradient-to-b from-amber-50 to-white p-5">
@@ -190,3 +189,162 @@ export function WinnersBlock({
                                 e.stopPropagation();
                                 onOpenAuthor(p.author!);
                               }
+                            }}
+                            className="font-ui text-xs text-emerald-900 underline-offset-2 hover:underline"
+                          >
+                            {[p.author.first_name, p.author.last_name].filter(Boolean).join(' ')}
+                          </a>
+                        )}
+                      </div>
+                      {p.author?.photo_url && (
+                        <img src={p.author.photo_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
+          <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold text-stone-900">Именные дипломы выпуска</h3>
+                <p className="font-ui mt-0.5 text-xs text-stone-500">
+                  Готовый комплект А4 (PDF) для всех призёров ({allDiplomaItems.length}{' '}
+                  {pluralDiplomas(allDiplomaItems.length)})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="relative mt-4 overflow-hidden rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
+              {!isUnlocked && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <span className="-rotate-12 rounded-lg border-2 border-amber-700/30 bg-white/80 px-3 py-1 font-ui text-sm font-bold tracking-widest text-amber-900/40">
+                    ОБРАЗЕЦ ПРЕВЬЮ
+                  </span>
+                </div>
+              )}
+              <p className="font-ui text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                {groupTitle || 'Ваше сообщество ВКонтакте'}
+              </p>
+              <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
+              <span className="mt-2 inline-block rounded-full border border-amber-600 bg-amber-100 px-3 py-0.5 font-ui text-[11px] font-bold text-amber-900">
+                I МЕСТО
+              </span>
+              {previewItem && (
+                <>
+                  <p className="mt-3 font-serif text-base font-bold text-emerald-950">{previewItem.authorName}</p>
+                  <p className="font-ui mt-1 text-xs text-stone-600">
+                    {previewItem.poem.title
+                      ? `За произведение «${previewItem.poem.title}»`
+                      : `За работу №${previewItem.poem.number}`}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="mt-4 space-y-1.5">
+              <p className="font-ui text-xs font-medium text-stone-700">В комплект войдут дипломы:</p>
+              <ul className="max-h-32 space-y-1 overflow-y-auto rounded-xl bg-stone-50 p-2.5 text-xs text-stone-600">
+                {allDiplomaItems.map((item) => (
+                  <li key={`${item.place}-${item.poem.id}`} className="font-ui flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-stone-800">{item.authorName}</span>
+                    <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                      {item.place} место
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="mt-5 space-y-2.5">
+              {isUnlocked ? (
+                <>
+                  <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Доступно без ограничений на тарифе «Фестиваль»
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handlePrintPdf}
+                    className="btn-primary w-full justify-center py-2.5 text-xs"
+                  >
+                    <Printer className="h-4 w-4" />
+                    Сформировать и сохранить в PDF
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3.5 py-2.5">
+                    <span className="font-ui text-xs text-amber-950">Разовый пакет на весь выпуск:</span>
+                    <span className="font-ui text-base font-bold text-amber-900">99 ₽</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNotify?.(
+                        'Онлайн-оплата через ЮKassa проходит проверку и подключится в ближайшие дни. На тарифе «Фестиваль» дипломы уже доступны бесплатно!'
+                      );
+                    }}
+                    className="btn-primary w-full justify-center py-2.5 text-xs"
+                  >
+                    Купить пакет дипломов за 99 ₽
+                  </button>
+                  {isAdmin && onUpgradePlan && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalOpen(false);
+                        onUpgradePlan();
+                      }}
+                      className="btn-secondary w-full justify-center py-2 text-xs"
+                    >
+                      <Crown className="h-3.5 w-3.5 text-amber-600" />
+                      Или перейти на тариф «Фестиваль» (всё включено)
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function pluralLikes(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'лайк';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'лайка';
+  return 'лайков';
+}
+
+function pluralDiplomas(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'диплом';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'диплома';
+  return 'дипломов';
+}
