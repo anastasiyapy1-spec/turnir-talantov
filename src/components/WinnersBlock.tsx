@@ -77,143 +77,56 @@ export function WinnersBlock({
       .map((item) => {
         const st = PLACE_STYLES[item.place - 1] || PLACE_STYLES[0];
         const workTitle = item.poem.title ? `«${escapeHtml(item.poem.title)}»` : `Произведение №${item.poem.number}`;
-        return `
-          <div class="diploma-page">
-            <div class="outer-frame" style="border-color: ${st.borderHex}">
-              <div class="inner-frame" style="border-color: ${st.borderHex}">
-                <div class="header-org">${escapeHtml(communityName)}</div>
-                <div class="platform-sub">Платформа творческих конкурсов «Турнир талантов»</div>
-                
-                <div class="title">ДИПЛОМ</div>
-                <div class="subtitle">ЛАУРЕАТА КОНКУРСА</div>
-                
-                <div class="place-badge" style="background: ${st.accentHex}; color: ${st.borderHex}; border-color: ${st.borderHex}">
-                  ${st.roman}
-                </div>
-
-                <div class="awarded-label">Награждается</div>
-                <div class="author-name">${escapeHtml(item.authorName)}</div>
-
-                <div class="work-desc">
-                  за работу ${workTitle}<br/>
-                  в рамках конкурса <strong>${escapeHtml(gameNum)}</strong> ${gameTheme ? `на тему ${escapeHtml(gameTheme)}` : ''}
-                </div>
-
-                <div class="footer">
-                  <div class="footer-col">
-                    <div class="line"></div>
-                    <span>Организатор конкурса</span>
-                  </div>
-                  <div class="seal" style="border-color: ${st.borderHex}; color: ${st.borderHex}">
-                    ТУРНИР<br/>ТАЛАНТОВ<br/>★
-                  </div>
-                  <div class="footer-col">
-                    <div class="date-val">${escapeHtml(dateStr)}</div>
-                    <div class="line"></div>
-                    <span>Дата подведения итогов</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
+        return [
+          '<div class="diploma-page">',
+          `<div class="outer-frame" style="border-color: ${st.borderHex}">`,
+          `<div class="inner-frame" style="border-color: ${st.borderHex}">`,
+          `<div class="header-org">${escapeHtml(communityName)}</div>`,
+          '<div class="platform-sub">Платформа творческих конкурсов «Турнир талантов»</div>',
+          '<div class="title">ДИПЛОМ</div>',
+          '<div class="subtitle">ЛАУРЕАТА КОНКУРСА</div>',
+          `<div class="place-badge" style="background: ${st.accentHex}; color: ${st.borderHex}; border-color: ${st.borderHex}">${st.roman}</div>`,
+          '<div class="awarded-label">Награждается</div>',
+          `<div class="author-name">${escapeHtml(item.authorName)}</div>`,
+          `<div class="work-desc">за работу ${workTitle}<br/>в рамках конкурса <strong>${escapeHtml(gameNum)}</strong> ${gameTheme ? `на тему ${escapeHtml(gameTheme)}` : ''}</div>`,
+          '<div class="footer">',
+          '<div class="footer-col"><div class="line"></div><span>Организатор конкурса</span></div>',
+          `<div class="seal" style="border-color: ${st.borderHex}; color: ${st.borderHex}">ТУРНИР<br/>ТАЛАНТОВ<br/>★</div>`,
+          `<div class="footer-col"><div class="date-val">${escapeHtml(dateStr)}</div><div class="line"></div><span>Дата подведения итогов</span></div>`,
+          '</div></div></div></div>',
+        ].join('');
       })
       .join('');
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html lang="ru">
-      <head>
-        <meta charset="UTF-8" />
-        <title>Дипломы победителей — ${escapeHtml(communityName)}</title>
-        <style>
-          @page { size: A4 portrait; margin: 0; }
-          * { box-sizing: border-box; }
-          body { margin: 0; padding: 0; font-family: 'Georgia', 'Times New Roman', serif; background: #fff; color: #1c1917; }
-          .diploma-page {
-            width: 210mm;
-            height: 297mm;
-            padding: 14mm;
-            page-break-after: always;
-            display: flex;
-            align-items: stretch;
-            justify-content: center;
-          }
-          .diploma-page:last-child { page-break-after: auto; }
-          .outer-frame {
-            width: 100%;
-            border: 4px double #b45309;
-            padding: 6mm;
-            display: flex;
-            background: #fffdf9;
-          }
-          .inner-frame {
-            width: 100%;
-            border: 1.5px solid #b45309;
-            padding: 16mm 14mm;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-            justify-content: space-between;
-          }
-          .header-org { font-size: 15pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #292524; }
-          .platform-sub { font-family: sans-serif; font-size: 9pt; color: #78716c; margin-top: 4px; }
-          .title { font-size: 42pt; font-weight: bold; letter-spacing: 6px; margin-top: 18mm; color: #1c1917; }
-          .subtitle { font-family: sans-serif; font-size: 12pt; letter-spacing: 3px; color: #57534e; margin-top: 4px; }
-          .place-badge {
-            margin-top: 12mm;
-            padding: 8px 28px;
-            border: 2px solid #b45309;
-            border-radius: 30px;
-            font-family: sans-serif;
-            font-size: 15pt;
-            font-weight: bold;
-            letter-spacing: 2px;
-          }
-          .awarded-label { font-style: italic; font-size: 13pt; color: #57534e; margin-top: 14mm; }
-          .author-name {
-            font-size: 26pt;
-            font-weight: bold;
-            color: #064e3b;
-            margin-top: 6mm;
-            border-bottom: 1px solid #d6d3d1;
-            padding-bottom: 6px;
-            min-width: 70%;
-          }
-          .work-desc { font-size: 13pt; line-height: 1.6; color: #44403c; margin-top: 10mm; max-width: 85%; }
-          .footer {
-            width: 100%;
-            display: flex;
-            align-items: flex-end;
-            justify-content: space-between;
-            margin-top: auto;
-            padding-top: 15mm;
-            font-family: sans-serif;
-            font-size: 9pt;
-            color: #78716c;
-          }
-          .footer-col { width: 32%; text-align: center; }
-          .line { border-top: 1px solid #a8a29e; margin-bottom: 5px; }
-          .date-val { font-family: Georgia, serif; font-size: 11pt; color: #1c1917; margin-bottom: 4px; }
-          .seal {
-            width: 24mm;
-            height: 24mm;
-            border: 2px dashed #b45309;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 7pt;
-            font-weight: bold;
-            line-height: 1.2;
-            transform: rotate(-12deg);
-          }
-        </style>
-      </head>
-      <body>${pagesHtml}</body>
-      </html>
-    `);
+    const htmlDoc = [
+      '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8" />',
+      `<title>Дипломы победителей — ${escapeHtml(communityName)}</title>`,
+      '<style>',
+      '@page { size: A4 portrait; margin: 0; }',
+      '* { box-sizing: border-box; }',
+      "body { margin: 0; padding: 0; font-family: 'Georgia', 'Times New Roman', serif; background: #fff; color: #1c1917; }",
+      '.diploma-page { width: 210mm; height: 297mm; padding: 14mm; page-break-after: always; display: flex; align-items: stretch; justify-content: center; }',
+      '.diploma-page:last-child { page-break-after: auto; }',
+      '.outer-frame { width: 100%; border: 4px double #b45309; padding: 6mm; display: flex; background: #fffdf9; }',
+      '.inner-frame { width: 100%; border: 1.5px solid #b45309; padding: 16mm 14mm; display: flex; flex-direction: column; align-items: center; text-align: center; justify-content: space-between; }',
+      '.header-org { font-size: 15pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #292524; }',
+      '.platform-sub { font-family: sans-serif; font-size: 9pt; color: #78716c; margin-top: 4px; }',
+      '.title { font-size: 42pt; font-weight: bold; letter-spacing: 6px; margin-top: 18mm; color: #1c1917; }',
+      '.subtitle { font-family: sans-serif; font-size: 12pt; letter-spacing: 3px; color: #57534e; margin-top: 4px; }',
+      '.place-badge { margin-top: 12mm; padding: 8px 28px; border: 2px solid #b45309; border-radius: 30px; font-family: sans-serif; font-size: 15pt; font-weight: bold; letter-spacing: 2px; }',
+      '.awarded-label { font-style: italic; font-size: 13pt; color: #57534e; margin-top: 14mm; }',
+      '.author-name { font-size: 26pt; font-weight: bold; color: #064e3b; margin-top: 6mm; border-bottom: 1px solid #d6d3d1; padding-bottom: 6px; min-width: 70%; }',
+      '.work-desc { font-size: 13pt; line-height: 1.6; color: #44403c; margin-top: 10mm; max-width: 85%; }',
+      '.footer { width: 100%; display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; padding-top: 15mm; font-family: sans-serif; font-size: 9pt; color: #78716c; }',
+      '.footer-col { width: 32%; text-align: center; }',
+      '.line { border-top: 1px solid #a8a29e; margin-bottom: 5px; }',
+      '.date-val { font-family: Georgia, serif; font-size: 11pt; color: #1c1917; margin-bottom: 4px; }',
+      '.seal { width: 24mm; height: 24mm; border: 2px dashed #b45309; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 7pt; font-weight: bold; line-height: 1.2; transform: rotate(-12deg); }',
+      '</style></head>',
+      `<body>${pagesHtml}</body></html>`,
+    ].join('');
+
+    printWindow.document.write(htmlDoc);
     printWindow.document.close();
     printWindow.focus();
     window.setTimeout(() => {
@@ -255,3 +168,25 @@ export function WinnersBlock({
                   {w.poems.length > 1 && ' (место делят несколько участников)'} · {w.likes}{' '}
                   {pluralLikes(w.likes)}
                 </p>
+                <div className="space-y-2">
+                  {w.poems.map((p) => (
+                    <div
+                      key={p.id}
+                      onClick={() => jumpToPoem(p.id)}
+                      className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-white/80 px-3 py-2 transition hover:bg-white hover:shadow-sm"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-ui truncate text-sm font-medium text-stone-900">
+                          №{p.number} · {p.title}
+                        </p>
+                        {p.author && (
+                          <a
+                            href={`https://vk.com{p.author.vk_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => {
+                              if (onOpenAuthor) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onOpenAuthor(p.author!);
+                              }
