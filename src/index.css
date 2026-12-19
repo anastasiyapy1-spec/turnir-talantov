@@ -1,58 +1,122 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-:root {
-  color-scheme: light;
-}
+@layer base {
+  body {
+    font-family: 'Literata', 'Georgia', serif;
+    background-color: #fafaf9;
+    color: #1c1917;
+    -webkit-font-smoothing: antialiased;
+  }
 
-html.dark {
-  color-scheme: dark;
-}
-
-body {
-  @apply bg-stone-50 text-stone-900 antialiased transition-colors duration-200;
-  font-family: 'Georgia', 'Times New Roman', serif;
-}
-
-html.theme-sunny body,
-html.theme-creative body {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-
-html.theme-sunny body {
-  background-color: #fffbeb;
-  color: #451a03;
-}
-
-html.theme-creative body {
-  background-color: #faf5ff;
-  color: #2e1065;
-}
-
-html.dark body {
-  background-color: #191d20;
-  color: #f1f5f9;
-}
-
-.font-ui {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  h1, h2, h3, .font-ui {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
 }
 
 .poem-text {
-  @apply whitespace-pre-wrap leading-relaxed;
-  font-family: 'Georgia', 'Times New Roman', serif;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.72;
 }
 
-html.theme-sunny .poem-text,
-html.theme-creative .poem-text {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+.card {
+  background-color: #ffffff;
+  border: 1px solid #e7e5e4;
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
 }
 
-@keyframes fade-up {
+.btn-primary {
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  background-color: #065f46;
+  color: #ffffff;
+  border-radius: 0.75rem;
+  padding: 0.625rem 1.125rem;
+  transition: background-color 150ms ease, transform 80ms ease, opacity 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #047857;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  background-color: #f5f5f4;
+  color: #292524;
+  border: 1px solid #e7e5e4;
+  border-radius: 0.75rem;
+  padding: 0.55rem 1rem;
+  transition: background-color 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #e7e5e4;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  transition: background-color 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #fee2e2;
+}
+
+.input {
+  font-family: 'Inter', sans-serif;
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid #d6d3d1;
+  background-color: #ffffff;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  color: #1c1917;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.input:focus {
+  outline: none;
+  border-color: #065f46;
+  box-shadow: 0 0 0 3px rgba(6, 95, 70, 0.12);
+}
+
+@keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -61,289 +125,123 @@ html.theme-creative .poem-text {
 }
 
 .animate-fade-up {
-  animation: fade-up 0.35s ease-out both;
+  animation: fadeUp 220ms ease-out;
 }
-
-@keyframes winner-flash {
-  0% {
-    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.9), 0 0 28px rgba(251, 191, 36, 0.55);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0), 0 0 0 rgba(251, 191, 36, 0);
-  }
-}
-
-.winner-flash {
-  animation: winner-flash 1.5s ease-out both;
-}
-
-.card {
-  @apply rounded-2xl border border-stone-200 bg-white shadow-sm transition-colors duration-200;
-}
-
-html.theme-sunny .card {
-  border-color: #fde68a;
-  background-color: #ffffff;
-}
-
-html.theme-creative .card {
-  border-color: #e9d5ff;
-  background-color: #ffffff;
-}
-
-html.dark .card {
-  background-color: #23282d;
-  border-color: #363e45;
-}
-
-.btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
-}
-
-html.theme-sunny .btn-primary {
-  background-color: #ea580c;
-}
-
-html.theme-sunny .btn-primary:hover {
-  background-color: #c2410c;
-}
-
-html.theme-creative .btn-primary {
-  background-color: #7c3aed;
-}
-
-html.theme-creative .btn-primary:hover {
-  background-color: #6d28d9;
-}
-
-html.dark .btn-primary {
-  background-color: #059669;
-}
-
-html.dark .btn-primary:hover {
-  background-color: #047857;
-}
-.btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
-}
-
-html.theme-sunny .btn-secondary {
-  border-color: #fcd34d;
-  color: #78350f;
-}
-
-html.theme-sunny .btn-secondary:hover {
-  background-color: #fef3c7;
-}
-
-html.theme-creative .btn-secondary {
-  border-color: #d8b4fe;
-  color: #4c1d95;
-}
-
-html.theme-creative .btn-secondary:hover {
-  background-color: #f3e8ff;
-}
-
-html.dark .btn-secondary {
-  background-color: #2c3238;
-  border-color: #424b54;
-  color: #f1f5f9;
-}
-
-html.dark .btn-secondary:hover {
-  background-color: #363e45;
-}
-
-.btn-danger {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
-}
-
-html.dark .btn-danger {
-  background-color: rgba(127, 29, 29, 0.3);
-  border-color: rgba(248, 113, 113, 0.4);
-  color: #fca5a5;
-}
-
-.input {
-  @apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder-stone-400 transition focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20;
-}
-
-html.theme-sunny .input {
-  border-color: #fcd34d;
-}
-
-html.theme-creative .input {
-  border-color: #d8b4fe;
-}
-
-html.dark .input {
-  background-color: #1c2024;
-  border-color: #424b54;
-  color: #f8fafc;
-}
-
-/* Тема Солнышко: яркие акценты */
-html.theme-sunny .bg-stone-50 {
-  background-color: #fffbeb !important;
-}
-html.theme-sunny .bg-emerald-800,
-html.theme-sunny .bg-emerald-900 {
-  background-color: #ea580c !important;
-}
-html.theme-sunny .bg-emerald-50,
-html.theme-sunny .bg-emerald-50\/40 {
-  background-color: #ffedd5 !important;
-}
-html.theme-sunny .text-emerald-800,
-html.theme-sunny .text-emerald-900,
-html.theme-sunny .text-emerald-950,
-html.theme-sunny .text-emerald-700 {
-  color: #c2410c !important;
-}
-html.theme-sunny .border-emerald-200 {
-  border-color: #fed7aa !important;
-}
-
-/* Тема Вдохновение: творческие сиреневые акценты */
-html.theme-creative .bg-stone-50 {
-  background-color: #faf5ff !important;
-}
-html.theme-creative .bg-emerald-800,
-html.theme-creative .bg-emerald-900 {
-  background-color: #7c3aed !important;
-}
-html.theme-creative .bg-emerald-50,
-html.theme-creative .bg-emerald-50\/40 {
-  background-color: #f3e8ff !important;
-}
-html.theme-creative .text-emerald-800,
-html.theme-creative .text-emerald-900,
-html.theme-creative .text-emerald-950,
-html.theme-creative .text-emerald-700 {
-  color: #6d28d9 !important;
-}
-html.theme-creative .border-emerald-200 {
-  border-color: #e9d5ff !important;
-}
-
-/* Ночная (тёмная) тема */
-html.dark .bg-stone-50,
-html.dark .bg-stone-50\/60,
-html.dark .bg-stone-50\/40 {
-  background-color: #191d20 !important;
+/* Тёмная тема */
+html.dark body,
+html.dark .bg-stone-50 {
+  background-color: #121110 !important;
+  color: #f5f5f4 !important;
 }
 
 html.dark .bg-white,
-html.dark .bg-white\/90,
-html.dark .bg-white\/95 {
-  background-color: #23282d !important;
-}
-
-html.dark .bg-white\/60,
-html.dark .bg-white\/70,
-html.dark .bg-white\/80 {
-  background-color: #2d343b !important;
-}
-
-html.dark .bg-stone-100 {
-  background-color: #2e353b !important;
-}
-
-html.dark .bg-stone-200 {
-  background-color: #2f363d !important;
+html.dark .bg-white\/95,
+html.dark .card {
+  background-color: #1c1a18 !important;
+  border-color: #2e2b27 !important;
+  color: #f5f5f4 !important;
 }
 
 html.dark .border-stone-200,
-html.dark .border-stone-200\/80,
-html.dark .border-stone-300,
 html.dark .border-stone-100 {
-  border-color: #384148 !important;
+  border-color: #2e2b27 !important;
 }
 
-html.dark .text-stone-900 {
-  color: #f8fafc !important;
+html.dark .text-stone-900,
+html.dark .text-stone-800,
+html.dark .poem-text {
+  color: #f5f5f4 !important;
 }
 
-html.dark .text-stone-800 {
-  color: #e2e8f0 !important;
-}
-
-html.dark .text-stone-700 {
-  color: #cbd5e1 !important;
-}
-
+html.dark .text-stone-700,
 html.dark .text-stone-600 {
-  color: #94a3b8 !important;
+  color: #d6d3d1 !important;
 }
 
 html.dark .text-stone-500,
 html.dark .text-stone-400 {
-  color: #8492a0 !important;
+  color: #a8a29e !important;
 }
 
-html.dark .text-emerald-900,
-html.dark .text-emerald-800,
-html.dark .text-emerald-950 {
+html.dark .bg-stone-100 {
+  background-color: #292524 !important;
+}
+
+html.dark .btn-secondary {
+  background-color: #292524 !important;
+  border-color: #3f3a36 !important;
+  color: #e7e5e4 !important;
+}
+
+html.dark .btn-secondary:hover:not(:disabled) {
+  background-color: #3a3531 !important;
+}
+
+html.dark .input {
+  background-color: #161412 !important;
+  border-color: #3f3a36 !important;
+  color: #f5f5f4 !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(6, 95, 70, 0.25) !important;
   color: #6ee7b7 !important;
-}
-
-html.dark .bg-emerald-50,
-html.dark .bg-emerald-50\/40 {
-  background-color: rgba(16, 185, 129, 0.16) !important;
-}
-
-html.dark .hover\:bg-stone-100:hover,
-html.dark .hover\:bg-stone-200:hover {
-  background-color: #343c44 !important;
-}
-
-html.dark .bg-gradient-to-b,
-html.dark .bg-gradient-to-r,
-html.dark .bg-gradient-to-br,
-html.dark [class*="bg-gradient-"] {
-  background-image: none !important;
-  background-color: #282d33 !important;
 }
 
 html.dark .bg-amber-50,
 html.dark .bg-amber-50\/70,
-html.dark .bg-amber-50\/40,
-html.dark .bg-amber-100,
-html.dark .bg-amber-100\/60,
-html.dark .bg-amber-100\/80,
-html.dark .bg-yellow-50,
-html.dark .bg-yellow-100 {
-  background-color: #312c22 !important;
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/40 {
+  background-color: rgba(180, 83, 9, 0.2) !important;
 }
 
-html.dark [class*="bg-slate-"] {
-  background-color: #293038 !important;
+/* Детское оформление: основной тёплый оранжевый + ярко-голубые и ярко-салатовые акценты */
+html.theme-sunny body,
+html.theme-sunny .bg-stone-50 {
+  background: linear-gradient(155deg, #fff7ed 0%, #ffedd5 45%, #e0f2fe 78%, #ecfccb 100%) !important;
 }
 
-html.dark .bg-orange-50,
-html.dark .bg-orange-50\/40,
-html.dark .bg-orange-100,
-html.dark .bg-orange-100\/80 {
-  background-color: #312722 !important;
+html.theme-sunny header.bg-white\/95 {
+  background: linear-gradient(90deg, rgba(255, 247, 237, 0.96) 0%, rgba(224, 242, 254, 0.94) 100%) !important;
+  border-bottom-color: #fdba74 !important;
 }
 
-html.dark .text-amber-700,
-html.dark .text-amber-800,
-html.dark .text-amber-900,
-html.dark .text-amber-950 {
-  color: #fcd34d !important;
+html.theme-sunny .card {
+  background-color: #ffffff !important;
+  border-color: #fdba74 !important;
+  box-shadow: 0 6px 20px -4px rgba(249, 115, 22, 0.14), 0 2px 8px -2px rgba(14, 165, 233, 0.1) !important;
 }
 
-html.dark .text-slate-600,
-html.dark .text-slate-700,
-html.dark .text-slate-800,
-html.dark .text-slate-900 {
-  color: #e2e8f0 !important;
+html.theme-sunny .btn-primary {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
+  color: #ffffff !important;
 }
 
-html.dark .text-orange-700,
-html.dark .text-orange-800,
-html.dark .text-orange-900 {
-  color: #fdba74 !important;
+html.theme-sunny .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%) !important;
+}
+
+html.theme-sunny .btn-secondary {
+  border-color: #7dd3fc !important;
+  background-color: #f0f9ff !important;
+  color: #0369a1 !important;
+}
+
+html.theme-sunny .btn-secondary:hover:not(:disabled) {
+  background-color: #e0f2fe !important;
+}
+
+html.theme-sunny nav button.bg-emerald-800 {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
+}
+
+html.theme-sunny .bg-emerald-50 {
+  background-color: #ecfccb !important;
+  color: #3f6212 !important;
+}
+
+html.theme-sunny .text-emerald-800,
+html.theme-sunny .text-emerald-900,
+html.theme-sunny .text-emerald-700 {
+  color: #0284c7 !important;
 }
