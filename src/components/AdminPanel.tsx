@@ -42,13 +42,14 @@ import {
   getCommunitySettings,
   getSubscriptionState,
   listChildren,
+  listMySupportTickets,
   listUsers,
   rejectUser,
   saveCommunitySettings,
   setRole,
   submitSupportTicket,
 } from '@/lib/api';
-import type { CommunityChild, SubscriptionState } from '@/lib/api';
+import type { CommunityChild, SubscriptionState, SupportTicketRow } from '@/lib/api';
 import { FORMAT_OPTIONS, termsFor } from '@/lib/terms';
 import { buildAnthologyText, buildInvitationText, buildResultsListText, buildResultsText } from '@/lib/texts';
 import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
@@ -125,6 +126,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const [supportSubject, setSupportSubject] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
   const [supportImage, setSupportImage] = useState('');
+  const [myTickets, setMyTickets] = useState<SupportTicketRow[]>([]);
   const [sendingTicket, setSendingTicket] = useState(false);
   const supportFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -173,6 +175,15 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     }
   }, [user.vk_id, groupId]);
 
+  const loadMyTickets = useCallback(async () => {
+    try {
+      const list = await listMySupportTickets(user.vk_id);
+      setMyTickets(list);
+    } catch {
+      /* ignore */
+    }
+  }, [user.vk_id]);
+
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
@@ -189,7 +200,8 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     void loadSettings();
     void loadSubscription();
     void loadChildrenList();
-  }, [loadUsers, loadSettings, loadSubscription, loadChildrenList]);
+    void loadMyTickets();
+  }, [loadUsers, loadSettings, loadSubscription, loadChildrenList, loadMyTickets]);
 
   const isFestival = subscription?.effective_plan === 'premium';
 
@@ -338,7 +350,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     if (!text) return;
     try {
       const result = await sendText(text);
-      onSuccess(result === 'shared' ? 'Сборник отправлен' : 'Сборник скопирован — вставьте его');
+      onSuccess(result === 'shared' ? 'Сборник отправлен' : 'Сборник скопирован в буфер — вставьте его в запись или сообщение');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Не удалось отправить');
     }
@@ -360,9 +372,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     if (!cleanCurrentGame) return;
     try {
       const result = await shareResult(buildResultsText(cleanCurrentGame, poems));
-      if (result === 'copied') onSuccess('Текст итогов скопирован — вставьте его в запись');
+      if (result === 'copied') onSuccess('Текст итогов скопирован в буфер — вставьте его в новую запись на стене сообщества');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Не удалось опубликовать');
+      onError(err instanceof Error ? err.message : 'Не удалось подготовить итоги');
     }
   };
 
@@ -639,6 +651,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 </button>
               </div>
             </div>
+
             <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5">
               <p className="font-ui text-xs font-semibold text-stone-800">Сроки приёма и голосования</p>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -708,6 +721,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           </div>
         )}
       </div>
+
       <div className="card overflow-hidden border-amber-200">
         <button
           type="button"
@@ -817,7 +831,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           </div>
         )}
       </div>
-
       <div className="card overflow-hidden">
         <button
           type="button"
@@ -853,6 +866,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
           </div>
         )}
       </div>
+
       {cleanCurrentGame && (
         <div className="card overflow-hidden">
           <button
@@ -1264,6 +1278,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   setSupportSubject('');
                   setSupportMessage('');
                   setSupportImage('');
+                  void loadMyTickets();
                   onSuccess('Обращение отправлено в техподдержку платформы');
                 } catch (err) {
                   onError(err instanceof Error ? err.message : 'Не удалось отправить обращение');
@@ -1276,6 +1291,34 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               {sendingTicket ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               Отправить в техподдержку
             </button>
+
+            {myTickets.length > 0 && (
+              <div className="space-y-2 border-t border-stone-100 pt-3">
+                <p className="font-ui text-xs font-semibold text-stone-700">Мои обращения ({myTickets.length})</p>
+                {myTickets.map((t) => (
+                  <div key={t.id} className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-ui font-semibold text-stone-800">{t.subject || 'Обращение в поддержку'}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          t.status === 'resolved'
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {t.status === 'resolved' ? 'Выполнено' : 'На рассмотрении'}
+                      </span>
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-stone-600">{t.message}</p>
+                    {t.admin_reply && (
+                      <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-emerald-950">
+                        <span className="font-ui font-semibold">Ответ техподдержки:</span> {t.admin_reply}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
