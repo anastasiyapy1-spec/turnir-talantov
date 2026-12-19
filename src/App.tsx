@@ -91,6 +91,7 @@ function saveUser(user: CurrentUser | null) {
 export function App() {
   const [user, setUser] = useState<CurrentUser | null>(() => loadSavedUser());
   const [groupId, setGroupId] = useState<number>(0);
+  const [groupTitle, setGroupTitle] = useState<string>('');
   const [isGroupAdmin, setIsGroupAdmin] = useState<boolean>(false);
   const [isVkLaunch, setIsVkLaunch] = useState<boolean>(true);
   const [vkChecking, setVkChecking] = useState(true);
@@ -127,6 +128,20 @@ export function App() {
       /* ignore */
     }
   };
+
+  useEffect(() => {
+    if (groupId <= 0) {
+      setGroupTitle('');
+      return;
+    }
+    void fetchGroupsInfoByIds([groupId]).then((info) => {
+      if (info[groupId]?.name) {
+        setGroupTitle(info[groupId].name);
+      } else {
+        setGroupTitle('');
+      }
+    });
+  }, [groupId]);
 
   const isKidsContest = Boolean(groupId > 0 && state?.game?.is_kids_contest);
 
@@ -236,8 +251,8 @@ export function App() {
       await setNotificationSubscription(user.vk_id, allowed);
       notifySuccess(
         allowed
-          ? 'Уведомления о новых выпусках включены'
-          : 'Уведомления о новых выпусках отключены'
+          ? 'Уведомления о новых конкурсах включены'
+          : 'Уведомления о новых конкурсах отключены'
       );
       void refresh();
     } catch {
@@ -278,8 +293,8 @@ export function App() {
   const handleInviteMainScreen = async () => {
     if (!cleanGame) return;
     const shareLink = groupId > 0 ? `${APP_SHARE_BASE}#group=${groupId}` : APP_SHARE_BASE;
-    let communityName: string | undefined;
-    if (groupId > 0) {
+    let communityName: string | undefined = groupTitle || undefined;
+    if (!communityName && groupId > 0) {
       const info = await fetchGroupsInfoByIds([groupId]).catch(() => ({}));
       communityName = info[groupId]?.name;
     }
@@ -512,11 +527,11 @@ export function App() {
                     rel={headerChatHref ? 'noreferrer' : undefined}
                     onClick={handleCommunityButtonClick}
                     aria-label="Перейти в сообщество"
-                    title="Перейти в сообщество"
-                    className="font-ui inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+                    title={groupTitle ? `Сообщество: ${groupTitle}` : 'Перейти в сообщество'}
+                    className="font-ui inline-flex max-w-[175px] shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100 sm:max-w-[240px]"
                   >
-                    Сообщество
-                    <ExternalLink className="h-3 w-3" />
+                    <span className="truncate">{groupTitle || `club${groupId}`}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
                 )}
               </div>
@@ -660,11 +675,7 @@ export function App() {
               type="button"
               onClick={() => void handleToggleNotifications()}
               disabled={notifBusy}
-              title={
-                state?.notifications_enabled
-                  ? 'Уведомления о новых выпусках включены (нажмите, чтобы отключить)'
-                  : 'Включить уведомления ВК о старте новых выпусков'
-              }
+              title="Получать уведомления о новых конкурсах"
               className={`font-ui inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-sm transition ${
                 state?.notifications_enabled
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
@@ -674,12 +685,12 @@ export function App() {
               {state?.notifications_enabled ? (
                 <>
                   <Bell className="h-3.5 w-3.5 text-emerald-700" />
-                  Рассылка: Вкл
+                  Уведомления: Вкл
                 </>
               ) : (
                 <>
                   <BellOff className="h-3.5 w-3.5 text-stone-400" />
-                  Рассылка: Выкл
+                  Уведомления: Выкл
                 </>
               )}
             </button>
@@ -705,7 +716,9 @@ export function App() {
 
         {inspectMode && groupId > 0 && (
           <div className="font-ui flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
-            <span>Режим просмотра инкогнито: сообщество club{groupId} (вы не числитесь в участниках)</span>
+            <span>
+              Режим просмотра инкогнито: {groupTitle || `club${groupId}`} (вы не числитесь в участниках)
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -882,7 +895,7 @@ export function App() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <span className="font-ui text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                    Выпуск №{cleanGame.number} · {terms.formatName}
+                    {groupTitle ? `${groupTitle} · ` : ''}Выпуск №{cleanGame.number} · {terms.formatName}
                     {cleanGame.is_kids_contest && ' · Детский конкурс'}
                   </span>
                   <h1 className="mt-1 text-2xl font-semibold leading-snug text-stone-900">«{cleanGame.theme}»</h1>
@@ -962,128 +975,3 @@ export function App() {
             {cleanGame.is_kids_contest && livePhase !== 'results' && !inspectMode && (
               <KidsSelectorBanner
                 vkId={user.vk_id}
-                groupId={groupId}
-                isAdmin={isAdmin}
-                isSubmissionPhase={livePhase === 'submission'}
-                allowParentSubmissions={cleanGame.allow_parent_submissions === true}
-                gameNumber={cleanGame.number}
-                myChildren={state.my_children ?? []}
-                onSelected={() => void refresh()}
-                onError={notifyError}
-                onSuccess={notifySuccess}
-              />
-            )}
-
-            {livePhase === 'submission' && !cleanGame.is_kids_contest && !inspectMode && !editingPoem && (
-              submitOpen ? (
-                <SubmitPoemForm
-                  vkId={user.vk_id}
-                  groupId={groupId}
-                  format={activeFormat}
-                  myCount={myPoems.length}
-                  maxPerAuthor={maxPerAuthor}
-                  allowDisableReviews={cleanGame.allow_disable_reviews}
-                  defaultReviewsDisabled={state.default_reviews_disabled}
-                  onSubmitted={() => {
-                    setSubmitOpen(false);
-                    notifySuccess(terms.submittedToast);
-                    void refresh();
-                  }}
-                  onError={notifyError}
-                  onCancelEdit={() => setSubmitOpen(false)}
-                />
-              ) : myPoems.length < maxPerAuthor ? (
-                <button
-                  type="button"
-                  onClick={() => setSubmitOpen(true)}
-                  className="btn-primary w-full justify-center py-3 text-sm"
-                >
-                  <Plus className="h-4 w-4" />
-                  {terms.submitButton}
-                </button>
-              ) : null
-            )}
-
-            {livePhase === 'submission' && editingPoem && !inspectMode && (
-              <SubmitPoemForm
-                vkId={user.vk_id}
-                groupId={groupId}
-                format={activeFormat}
-                myCount={myPoems.length}
-                maxPerAuthor={maxPerAuthor}
-                allowDisableReviews={cleanGame.allow_disable_reviews}
-                defaultReviewsDisabled={state.default_reviews_disabled}
-                editing={{
-                  poemId: editingPoem.id,
-                  title: editingPoem.title,
-                  body: editingPoem.body,
-                  reviewsDisabled: editingPoem.reviews_disabled,
-                }}
-                onSubmitted={() => {
-                  setEditingPoem(null);
-                  notifySuccess('Изменения сохранены');
-                  void refresh();
-                }}
-                onError={notifyError}
-                onCancelEdit={() => setEditingPoem(null)}
-              />
-            )}
-
-            {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
-
-            {livePhase === 'voting' && (
-              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
-              </div>
-            )}
-
-            <section className="space-y-4">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="font-ui text-sm font-semibold text-stone-700">
-                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
-                </h2>
-                <span className="font-ui text-xs text-stone-500">
-                  {state.poems.length} {plural(state.poems.length, 'работа', 'работы', 'работ')}
-                </span>
-              </div>
-
-              {orderedPoems.length === 0 ? (
-                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
-              ) : (
-                orderedPoems.map((poem) => (
-                  <PoemCard
-                    key={poem.id}
-                    poem={poem}
-                    game={cleanGame}
-                    groupId={groupId}
-                    user={user}
-                    reviewBannedByMe={reviewBannedByMe}
-                    place={winnerPlaceByPoemId.get(poem.id)}
-                    onChanged={() => void refresh()}
-                    onError={notifyError}
-                    onSuccess={notifySuccess}
-                    onEdit={(p) => {
-                      setEditingPoem(p);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onOpenAuthor={setViewedAuthor}
-                    readOnly={inspectMode}
-                  />
-                ))
-              )}
-            </section>
-          </>
-        )}
-
-        <footer className="pt-4 text-center">
-          <p className="font-ui text-[11px] leading-relaxed text-stone-400">
-            Разработчик и владелец платформы «Турнир талантов» не несёт ответственности за содержание работ и комментариев, размещаемых пользователями.
-          </p>
-        </footer>
-      </main>
-    </div>
-  );
-}
-
-export default App;
