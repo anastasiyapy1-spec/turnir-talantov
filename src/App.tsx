@@ -1,6 +1,8 @@
 import {
   Archive,
   ArrowLeftRight,
+  Bell,
+  BellOff,
   BookMarked,
   Clock,
   Crown,
@@ -27,21 +29,21 @@ import { Countdown } from './components/Countdown';
 import { EmptyState } from './components/EmptyState';
 import { GamesArchive } from './components/GamesArchive';
 import { KidsSelectorBanner } from './components/KidsSelectorBanner';
-import { PoemCard } from './components/PoemCard';
 import { OnboardingModal } from './components/OnboardingModal';
+import { PoemCard } from './components/PoemCard';
 import { SubmitPoemForm } from './components/SubmitPoemForm';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { Toast, type ToastMessage } from './components/Toast';
 import { WelcomeSetup } from './components/WelcomeSetup';
 import { WinnersBlock } from './components/WinnersBlock';
-import { ensureMembership, getAppState, registerOrLogin } from './lib/api';
+import { ensureMembership, getAppState, registerOrLogin, setNotificationSubscription } from './lib/api';
 import { computeWinners, formatMsk, PHASE_LABELS, phaseOfGame } from './lib/phase';
 import { termsFor } from './lib/terms';
 import { buildInvitationText } from './lib/texts';
 import { parseGameTheme } from './lib/themeImage';
 import { displayName, plural } from './lib/types';
 import type { AppState, CurrentUser, PersonInfo, Poem } from './lib/types';
-import { fetchGroupsInfoByIds, getVkLaunchContext, shareToChat, subscribeToFragmentGroup } from './lib/vk';
+import { fetchGroupsInfoByIds, getVkLaunchContext, shareToChat, subscribeToFragmentGroup, toggleVkNotifications } from './lib/vk';
 
 const USER_STORAGE_KEY = 'poetry_contest_user_v1';
 const LAST_GAME_KEY = 'poetry_contest_last_game_id';
@@ -108,13 +110,14 @@ export function App() {
   const [testStandEntered, setTestStandEntered] = useState(false);
   const [inspectMode, setInspectMode] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme());
-    const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => {
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem(ONBOARDING_KEY) !== '1';
     } catch {
       return true;
     }
   });
+  const [notifBusy, setNotifBusy] = useState(false);
 
   const handleCloseOnboarding = () => {
     setOnboardingOpen(false);
@@ -224,6 +227,26 @@ export function App() {
       void refresh();
     }
   }, [user, vkChecking, refresh]);
+  const handleToggleNotifications = async () => {
+    if (!user || notifBusy) return;
+    const nextState = !(state?.notifications_enabled === true);
+    setNotifBusy(true);
+    try {
+      const allowed = await toggleVkNotifications(nextState);
+      await setNotificationSubscription(user.vk_id, allowed);
+      notifySuccess(
+        allowed
+          ? 'Уведомления о новых выпусках включены'
+          : 'Уведомления о новых выпусках отключены'
+      );
+      void refresh();
+    } catch {
+      notifyError('Не удалось изменить настройку уведомлений');
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
   const prevPhaseRef = useRef<string | null>(null);
   useEffect(() => {
     if (!user || vkChecking || !state || (state.me_status !== 'approved' && !inspectMode)) return;
@@ -472,7 +495,7 @@ export function App() {
     <div className="min-h-screen bg-stone-50 pb-12">
       <Toast message={toast} onClose={() => setToast(null)} />
       {onboardingOpen && <OnboardingModal onClose={handleCloseOnboarding} />}
-      
+
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 py-3 pl-4 pr-24 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -632,22 +655,52 @@ export function App() {
             </button>
           </div>
 
-          <button
-            onClick={toggleTheme}
-            className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition hover:bg-stone-100"
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
-                Светлая тема
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5 text-stone-500" />
-                Тёмная тема
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleToggleNotifications()}
+              disabled={notifBusy}
+              title={
+                state?.notifications_enabled
+                  ? 'Уведомления о новых выпусках включены (нажмите, чтобы отключить)'
+                  : 'Включить уведомления ВК о старте новых выпусков'
+              }
+              className={`font-ui inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-sm transition ${
+                state?.notifications_enabled
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-100'
+              }`}
+            >
+              {state?.notifications_enabled ? (
+                <>
+                  <Bell className="h-3.5 w-3.5 text-emerald-700" />
+                  Рассылка: Вкл
+                </>
+              ) : (
+                <>
+                  <BellOff className="h-3.5 w-3.5 text-stone-400" />
+                  Рассылка: Выкл
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={toggleTheme}
+              className="font-ui inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition hover:bg-stone-100"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  Светлая тема
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-stone-500" />
+                  Тёмная тема
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {inspectMode && groupId > 0 && (
@@ -697,6 +750,7 @@ export function App() {
             }}
             onOpenTestStand={() => setTestStandEntered(true)}
             onOpenPlatform={() => setTab('platform')}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
             onError={notifyError}
           />
         ) : showWelcomeSetup && community ? (
@@ -909,126 +963,3 @@ export function App() {
               <KidsSelectorBanner
                 vkId={user.vk_id}
                 groupId={groupId}
-                isAdmin={isAdmin}
-                isSubmissionPhase={livePhase === 'submission'}
-                gameNumber={cleanGame.number}
-                myChild={state.my_child}
-                onSelected={() => void refresh()}
-                onError={notifyError}
-                onSuccess={notifySuccess}
-              />
-            )}
-
-            {livePhase === 'submission' && !cleanGame.is_kids_contest && !inspectMode && !editingPoem && (
-              submitOpen ? (
-                <SubmitPoemForm
-                  vkId={user.vk_id}
-                  groupId={groupId}
-                  format={activeFormat}
-                  myCount={myPoems.length}
-                  maxPerAuthor={maxPerAuthor}
-                  allowDisableReviews={cleanGame.allow_disable_reviews}
-                  defaultReviewsDisabled={state.default_reviews_disabled}
-                  onSubmitted={() => {
-                    setSubmitOpen(false);
-                    notifySuccess(terms.submittedToast);
-                    void refresh();
-                  }}
-                  onError={notifyError}
-                  onCancelEdit={() => setSubmitOpen(false)}
-                />
-              ) : myPoems.length < maxPerAuthor ? (
-                <button
-                  type="button"
-                  onClick={() => setSubmitOpen(true)}
-                  className="btn-primary w-full justify-center py-3 text-sm"
-                >
-                  <Plus className="h-4 w-4" />
-                  {terms.submitButton}
-                </button>
-              ) : null
-            )}
-
-            {livePhase === 'submission' && editingPoem && !inspectMode && (
-              <SubmitPoemForm
-                vkId={user.vk_id}
-                groupId={groupId}
-                format={activeFormat}
-                myCount={myPoems.length}
-                maxPerAuthor={maxPerAuthor}
-                allowDisableReviews={cleanGame.allow_disable_reviews}
-                defaultReviewsDisabled={state.default_reviews_disabled}
-                editing={{
-                  poemId: editingPoem.id,
-                  title: editingPoem.title,
-                  body: editingPoem.body,
-                  reviewsDisabled: editingPoem.reviews_disabled,
-                }}
-                onSubmitted={() => {
-                  setEditingPoem(null);
-                  notifySuccess('Изменения сохранены');
-                  void refresh();
-                }}
-                onError={notifyError}
-                onCancelEdit={() => setEditingPoem(null)}
-              />
-            )}
-
-            {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
-
-            {livePhase === 'voting' && (
-              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
-              </div>
-            )}
-
-            <section className="space-y-4">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="font-ui text-sm font-semibold text-stone-700">
-                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
-                </h2>
-                <span className="font-ui text-xs text-stone-500">
-                  {state.poems.length} {plural(state.poems.length, 'работа', 'работы', 'работ')}
-                </span>
-              </div>
-
-              {orderedPoems.length === 0 ? (
-                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
-              ) : (
-                orderedPoems.map((poem) => (
-                  <PoemCard
-                    key={poem.id}
-                    poem={poem}
-                    game={cleanGame}
-                    groupId={groupId}
-                    user={user}
-                    reviewBannedByMe={reviewBannedByMe}
-                    place={winnerPlaceByPoemId.get(poem.id)}
-                    onChanged={() => void refresh()}
-                    onError={notifyError}
-                    onSuccess={notifySuccess}
-                    onEdit={(p) => {
-                      setEditingPoem(p);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onOpenAuthor={setViewedAuthor}
-                    readOnly={inspectMode}
-                  />
-                ))
-              )}
-            </section>
-          </>
-        )}
-
-        <footer className="pt-4 text-center">
-          <p className="font-ui text-[11px] leading-relaxed text-stone-400">
-            Разработчик и владелец платформы «Турнир талантов» не несёт ответственности за содержание работ и комментариев, размещаемых пользователями.
-          </p>
-        </footer>
-      </main>
-    </div>
-  );
-}
-
-export default App;
