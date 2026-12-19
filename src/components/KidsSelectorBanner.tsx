@@ -375,3 +375,50 @@ export function KidsSelectorBanner({
                               />
                               <span>{c.child_name}</span>
                             </span>
+                            <span className="text-[11px] text-stone-500">
+                              {c.reps_count}/2 {full ? '· занято' : ''}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="font-ui mb-1 block text-xs font-medium text-stone-700">Кем вы приходитесь?</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RELATIONS.map((rel) => (
+                        <button
+                          key={rel}
+                          type="button"
+                          onClick={() => setRelation(rel)}
+                          className={`font-ui rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                            relation === rel
+                              ? 'border-amber-600 bg-amber-600 text-white'
+                              : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                          }`}
+                        >
+                          {rel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleSave()}
+                    disabled={selectedChildIds.length === 0 || saving}
+                    className="btn-primary w-full py-2 text-xs"
+                  >
+                    {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                    Подтвердить выбор ({selectedChildIds.length})
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
