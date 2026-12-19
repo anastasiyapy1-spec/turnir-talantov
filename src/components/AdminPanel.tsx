@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Heart,
   ImagePlus,
+  LifeBuoy,
   Loader2,
   MessageSquarePlus,
   Send,
@@ -45,6 +46,7 @@ import {
   rejectUser,
   saveCommunitySettings,
   setRole,
+  submitSupportTicket,
 } from '@/lib/api';
 import type { CommunityChild, SubscriptionState } from '@/lib/api';
 import { FORMAT_OPTIONS, termsFor } from '@/lib/terms';
@@ -69,7 +71,7 @@ interface Props {
   onSuccess: (message: string) => void;
 }
 
-type AdminSection = 'settings' | 'tools' | 'create' | 'kids' | 'members' | null;
+type AdminSection = 'settings' | 'tools' | 'create' | 'kids' | 'members' | 'support' | null;
 
 function formatEndDate(iso: string): string {
   const d = new Date(iso);
@@ -101,6 +103,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const [gameFormat, setGameFormat] = useState<ContestFormat>('poetry');
   const [gameAccessMode, setGameAccessMode] = useState<AccessMode>('closed');
   const [isKidsContest, setIsKidsContest] = useState(false);
+  const [allowParentSubmissions, setAllowParentSubmissions] = useState(false);
   const [subscribersOnly, setSubscribersOnly] = useState(false);
   const [allowDisableReviews, setAllowDisableReviews] = useState(true);
   const [maxPoemsPerAuthor, setMaxPoemsPerAuthor] = useState<number>(3);
@@ -118,6 +121,10 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const [readerRef, setReaderRef] = useState('');
   const [readerPoemNumber, setReaderPoemNumber] = useState(1);
   const [readerReviewBody, setReaderReviewBody] = useState('');
+
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [sendingTicket, setSendingTicket] = useState(false);
 
   const [openSection, setOpenSection] = useState<AdminSection>('create');
   const toggleSection = (key: Exclude<AdminSection, null>) => {
@@ -233,7 +240,8 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
         subIso,
         voteIso,
         isKidsContest,
-        subscribersOnly
+        subscribersOnly,
+        isKidsContest && allowParentSubmissions
       );
       setFormat(gameFormat);
       setAccessMode(gameAccessMode);
@@ -389,7 +397,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
       onSuccess(
         result === 'shared'
           ? 'Текст приглашения скопирован в буфер — вставьте его при отправке!'
-          : 'Приглашение скопировано — отправьте в беседу'
+          : 'Приглашение скопировано — отправьте в чат'
       );
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Не удалось отправить');
@@ -501,6 +509,23 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               </span>
             </label>
 
+            {isKidsContest && (
+              <label className="font-ui flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-sm text-amber-950">
+                <input
+                  type="checkbox"
+                  checked={allowParentSubmissions}
+                  onChange={(e) => setAllowParentSubmissions(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  <span className="font-semibold">Разрешить родителям самим загружать работы своего ребёнка</span>
+                  <span className="mt-0.5 block text-xs text-stone-500">
+                    Если галочка выключена — фото работ загружает только воспитатель. Если включена — родители также смогут загрузить работу своего ребёнка.
+                  </span>
+                </span>
+              </label>
+            )}
+
             <label className="font-ui flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-800">
               <input
                 type="checkbox"
@@ -511,7 +536,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               <span>
                 <span className="font-semibold">Голосуют только подписчики сообщества</span>
                 <span className="mt-0.5 block text-xs text-stone-500">
-                  Участвовать может любой одобренный пользователь, но голосовать за работы смогут только подписчики вашей группы ВК.
+                  Участвовать может любой одобренный пользователь, но проголосовать за работы смогут только подписчики вашей группы ВК.
                 </span>
               </span>
             </label>
@@ -895,6 +920,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                   </div>
                 </div>
               )}
+
               {phase === 'submission' && !cleanCurrentGame.is_kids_contest && (
                 <div className="space-y-2 border-t border-stone-100 pt-3">
                   <p className="font-ui text-xs font-medium text-stone-500">Добавить работу за участника</p>
@@ -1149,6 +1175,64 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 })}
               </div>
             )}
+          </div>
+        )}
+      </div>
+      <div className="card overflow-hidden border-stone-200">
+        <button
+          type="button"
+          onClick={() => toggleSection('support')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <LifeBuoy className="h-4 w-4 text-emerald-700" />
+            Обратиться в техподдержку платформы
+          </span>
+          {openSection === 'support' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
+        </button>
+
+        {openSection === 'support' && (
+          <div className="space-y-3 border-t border-stone-100 p-5">
+            <p className="font-ui text-xs text-stone-500">
+              Задайте вопрос разработчику и владельцу платформы «Турнир талантов» или сообщите о пожелании.
+            </p>
+            <input
+              value={supportSubject}
+              onChange={(e) => setSupportSubject(e.target.value)}
+              placeholder="Тема обращения (необязательно)"
+              maxLength={120}
+              className="input text-xs"
+            />
+            <textarea
+              value={supportMessage}
+              onChange={(e) => setSupportMessage(e.target.value)}
+              placeholder="Опишите ваш вопрос или предложение…"
+              rows={3}
+              maxLength={1500}
+              className="input resize-y text-xs"
+            />
+            <button
+              type="button"
+              disabled={sendingTicket || !supportMessage.trim()}
+              onClick={async () => {
+                if (!supportMessage.trim() || sendingTicket) return;
+                setSendingTicket(true);
+                try {
+                  await submitSupportTicket(user.vk_id, groupId, supportSubject, supportMessage);
+                  setSupportSubject('');
+                  setSupportMessage('');
+                  onSuccess('Обращение отправлено в техподдержку платформы');
+                } catch (err) {
+                  onError(err instanceof Error ? err.message : 'Не удалось отправить обращение');
+                } finally {
+                  setSendingTicket(false);
+                }
+              }}
+              className="btn-primary w-full text-xs"
+            >
+              {sendingTicket ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              Отправить в техподдержку
+            </button>
           </div>
         )}
       </div>
