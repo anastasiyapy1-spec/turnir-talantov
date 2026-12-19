@@ -5,7 +5,7 @@ import { placeByPoemId } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
 import { buildPersonalCollectionText } from '@/lib/texts';
 import { parseGameTheme } from '@/lib/themeImage';
-import { sendText } from '@/lib/vk';
+import { copyTextSafe } from '@/lib/vk';
 import type { CollectionGame, ContestFormat, PersonInfo, Poem } from '@/lib/types';
 import { displayName, plural } from '@/lib/types';
 
@@ -102,18 +102,23 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
   const copyAll = async () => {
     setCopying(true);
     try {
-      await navigator.clipboard.writeText(
-        buildPersonalCollectionText(
-          displayName(author),
-          entries.map((e) => ({
+      const text = buildPersonalCollectionText(
+        displayName(author),
+        entries.map((e) => {
+          const parsedWork = parseGameTheme(e.poem.body);
+          const workDescription = parsedWork.imageUrl
+            ? `[Графическая работа]${parsedWork.title.trim() ? ` — ${parsedWork.title.trim()}` : ''}`
+            : parsedWork.title;
+          return {
             gameNumber: e.game.number,
             gameTheme: parseGameTheme(e.game.theme).title,
-            poem: { ...e.poem, body: parseGameTheme(e.poem.body).title },
-          })),
-          format
-        )
+            poem: { ...e.poem, body: workDescription },
+          };
+        }),
+        format
       );
-      if (onSuccess) onSuccess('Сборник скопирован');
+      await copyTextSafe(text);
+      if (onSuccess) onSuccess('Сборник скопирован в буфер обмена');
     } catch {
       onError('Не удалось скопировать в буфер обмена');
     } finally {
@@ -123,12 +128,15 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
 
   const sendPoem = async (poem: Poem) => {
     const parsedBody = parseGameTheme(poem.body);
-    const text = [poem.title || `${terms.itemNumberLabel}${poem.number}`, '', parsedBody.title].join('\n');
+    const workText = parsedBody.imageUrl
+      ? `[Графическая работа]${parsedBody.title.trim() ? ` — ${parsedBody.title.trim()}` : ''}`
+      : parsedBody.title;
+    const text = [poem.title || `${terms.itemNumberLabel}${poem.number}`, '', workText].filter(Boolean).join('\n');
     try {
-      const result = await sendText(text);
-      if (result === 'copied' && onSuccess) onSuccess('Текст готов к отправке и скопирован в буфер обмена');
+      await copyTextSafe(text);
+      if (onSuccess) onSuccess('Работа скопирована в буфер обмена — вставьте её в запись или сообщение');
     } catch {
-      onError(`Не удалось отправить или скопировать ${terms.workNominative === 'текст песни' ? 'текст' : terms.workNominative}`);
+      onError('Не удалось скопировать работу');
     }
   };
   return (
