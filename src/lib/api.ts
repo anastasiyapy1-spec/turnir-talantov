@@ -449,3 +449,8 @@ export const selectMyChild = (vkId: string, groupId: number, childId: string, re
 
 export const adminAddChildPoem = (vkId: string, groupId: number, childId: string, title: string, body: string) =>
   rpc('admin_add_child_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_title: title, p_body: body }, 'Не удалось загрузить работу');
+export const superAdminDeletePromocode = (vkId: string, code: string) =>
+  rpc('super_admin_delete_promocode', { p_vk_id: vkId, p_code: code }, 'Не удалось удалить промокод');
+
+export const superAdminDeleteCommunity = (vkId: string, groupId: number) =>
+  rpc('super_admin_delete_community', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось удалить сообщество');
