@@ -490,21 +490,29 @@ export const submitSupportTicket = (
 export interface SupportTicketRow {
   id: string;
   vk_group_id: number;
-  vk_id: string;
-  first_name: string;
-  last_name: string;
+  vk_id?: string;
+  first_name?: string;
+  last_name?: string;
   subject: string;
   message: string;
   image_url?: string;
+  admin_reply?: string;
   status: 'open' | 'resolved';
   created_at: string;
 }
 
+export const listMySupportTickets = (vkId: string) =>
+  rpc<SupportTicketRow[]>('list_my_support_tickets', { p_vk_id: vkId }, 'Не удалось загрузить ваши обращения');
+
 export const superAdminListTickets = (vkId: string) =>
   rpc<SupportTicketRow[]>('super_admin_list_tickets', { p_vk_id: vkId }, 'Не удалось загрузить обращения');
 
-export const superAdminResolveTicket = (vkId: string, ticketId: string) =>
-  rpc('super_admin_resolve_ticket', { p_vk_id: vkId, p_ticket_id: ticketId }, 'Не удалось закрыть обращение');
+export const superAdminResolveTicket = (vkId: string, ticketId: string, reply: string = '') =>
+  rpc(
+    'super_admin_resolve_ticket',
+    { p_vk_id: vkId, p_ticket_id: ticketId, p_reply: reply },
+    'Не удалось закрыть обращение'
+  );
 
 export const setNotificationSubscription = (vkId: string, enabled: boolean) =>
   rpc('set_notification_subscription', { p_vk_id: vkId, p_enabled: enabled }, 'Не удалось обновить подписку на уведомления');
