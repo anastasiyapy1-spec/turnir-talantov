@@ -85,7 +85,7 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
       setData(dash);
       setTickets(tList);
 
-            const ids = Array.from(
+      const ids = Array.from(
         new Set([
           ...dash.communities.map((c) => c.vk_group_id),
           ...tList.map((t) => t.vk_group_id),
@@ -552,7 +552,7 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
           <p className="font-ui text-xs text-stone-400">Обращений пока нет.</p>
         ) : (
           <div className="space-y-2.5">
-                      {tickets.map((t) => {
+            {tickets.map((t) => {
               const ticketGroupName = t.vk_group_id > 0 ? groupMeta[t.vk_group_id]?.name : undefined;
               return (
                 <div
@@ -560,75 +560,59 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
                   className={`rounded-xl border p-3 text-xs ${
                     t.status === 'open' ? 'border-emerald-200 bg-emerald-50/40' : 'border-stone-200 bg-stone-50/60 opacity-75'
                   }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <a
+                        href={`${VK_PROFILE_BASE}${t.vk_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-ui font-semibold text-emerald-900 hover:underline"
+                      >
+                        {[t.first_name, t.last_name].filter(Boolean).join(' ') || `id${t.vk_id}`}
+                      </a>
+                      {t.vk_group_id > 0 && (
+                        <a
+                          href={`${VK_CLUB_BASE}${t.vk_group_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-1.5 text-stone-500 hover:underline"
+                        >
+                          · {ticketGroupName ? `${ticketGroupName} (club${t.vk_group_id})` : `club${t.vk_group_id}`}
+                        </a>
+                      )}
+                    </div>
+                    <span className="text-stone-400">{formatMsk(t.created_at)}</span>
+                  </div>
+                  {t.subject && <p className="font-ui mt-1 font-semibold text-stone-800">{t.subject}</p>}
+                  <p className="mt-1 whitespace-pre-wrap text-stone-700">{t.message}</p>
+                  {t.image_url && (
                     <a
-                      href={`${VK_PROFILE_BASE}${t.vk_id}`}
+                      href={t.image_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-ui font-semibold text-emerald-900 hover:underline"
+                      className="mt-2 block overflow-hidden rounded-lg border border-stone-200 bg-white p-1"
                     >
-                      {[t.first_name, t.last_name].filter(Boolean).join(' ') || `id${t.vk_id}`}
+                      <img src={t.image_url} alt="Скриншот обращения" className="max-h-56 rounded object-contain" />
                     </a>
-                    {t.vk_group_id > 0 && <span className="ml-1.5 text-stone-400">(club{t.vk_group_id})</span>}
-                  </div>
-                  <span className="text-stone-400">{formatMsk(t.created_at)}</span>
+                  )}
+                  {t.status === 'open' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void run(() => superAdminResolveTicket(vkId, t.id), 'Обращение отмечено как решённое')}
+                      className="btn-secondary mt-2 px-2.5 py-1 text-xs"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                      Отметить решённым
+                    </button>
+                  )}
                 </div>
-                {t.subject && <p className="font-ui mt-1 font-semibold text-stone-800">{t.subject}</p>}
-                <p className="mt-1 whitespace-pre-wrap text-stone-700">{t.message}</p>
-                {t.status === 'open' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void run(() => superAdminResolveTicket(vkId, t.id), 'Обращение отмечено как решённое')}
-                    className="btn-secondary mt-2 px-2.5 py-1 text-xs"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                    Отметить решённым
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
       <div className="card p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-            <AlertTriangle className="h-4 w-4 text-red-600" />
-            Журнал сбоев ({data.errors.length})
-          </h3>
-          {data.errors.length > 0 && (
-            <button
-              onClick={() => run(() => clearAppErrors(vkId), 'Журнал очищен')}
-              disabled={busy}
-              className="btn-secondary px-3 py-1 text-xs"
-            >
-              Очистить
-            </button>
-          )}
-        </div>
-        {data.errors.length === 0 ? (
-          <p className="font-ui text-xs text-stone-400">Ошибок не зафиксировано.</p>
-        ) : (
-          <div className="space-y-2">
-            {data.errors.map((err) => (
-              <div key={err.id} className="rounded-xl border border-red-100 bg-red-50/40 p-3 text-xs">
-                <div className="flex justify-between text-stone-400">
-                  <span>{err.context}</span>
-                  <span>{formatMsk(err.created_at)}</span>
-                </div>
-                <p className="mt-1 font-medium text-red-900">{err.message}</p>
-                <p className="mt-0.5 text-stone-500">
-                  Группа: {err.vk_group_id ?? '—'} · Пользователь: {err.vk_id ?? '—'}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
