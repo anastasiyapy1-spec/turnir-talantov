@@ -1042,7 +1042,19 @@ export function App() {
               />
             )}
 
-            {livePhase === 'results' && <WinnersBlock poems={poemsList} onOpenAuthor={setViewedAuthor} />}
+            {livePhase === 'results' && (
+  <WinnersBlock
+    poems={poemsList}
+    game={cleanGame}
+    groupTitle={groupTitle}
+    effectivePlan={effectivePlan}
+    isAdmin={isAdmin}
+    isSuperAdmin={isSuperAdmin}
+    onOpenAuthor={setViewedAuthor}
+    onUpgradePlan={() => setTab('manage')}
+    onNotify={notifySuccess}
+  />
+)}
 
             {livePhase === 'voting' && (
               <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
