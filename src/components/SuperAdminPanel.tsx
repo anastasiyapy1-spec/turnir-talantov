@@ -1,13 +1,39 @@
-import { AlertTriangle, Building2, CheckCircle2, Crown, Eye, Plus, RefreshCw, RotateCcw, ShieldCheck, Ticket, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Crown,
+  Eye,
+  MessageCircleQuestion,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Ticket,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  clearAppErrors,
   getSuperAdminDashboard,
   superAdminCreatePromocode,
+  superAdminDeleteCommunity,
+  superAdminDeletePromocode,
   superAdminGrantPlan,
+  superAdminListTickets,
   superAdminResetTrial,
-  superAdminTogglePromocode,
-} from '../lib/api';
-import type { SuperAdminDashboard } from '../lib/types';
+  superAdminResolveTicket,
+  superAdminSetPromocodeActive,
+  type SupportTicketRow,
+} from '@/lib/api';
+import { formatMsk, PHASE_LABELS } from '@/lib/phase';
+import { termsFor } from '@/lib/terms';
+import type { SubscriptionPlan, SuperAdminDashboard } from '@/lib/types';
+import { fetchGroupsInfoByIds, type VkAdminGroup } from '@/lib/vk';
+
+const VK_CLUB_BASE = ['https://vk.com', 'club'].join('/');
+const VK_PROFILE_BASE = ['https://vk.com', 'id'].join('/');
 
 interface Props {
   vkId: string;
@@ -16,29 +42,26 @@ interface Props {
   onSuccess: (message: string) => void;
 }
 
-const PLAN_NAMES: Record<string, string> = {
-  free_trial: 'Старт (Пробный)',
-  club: 'Клубный',
-  premium: 'Фестиваль',
-};
-
-const PHASE_NAMES: Record<string, string> = {
-  no_game: 'Нет активного выпуска',
-  submission: 'Приём работ',
-  voting: 'Голосование',
-  results: 'Итоги',
-};
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
+function formatDate(iso: string): string {
   const d = new Date(iso);
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}.${mm}.${d.getFullYear()}`;
 }
 
+function planLabel(plan: SubscriptionPlan, expiresAt: string | null): string {
+  if (plan === 'free_trial') return 'Пробный';
+  const name = plan === 'premium' ? 'Фестиваль' : 'Клубный';
+  if (!expiresAt) return `${name} (бессрочно)`;
+  const expYear = new Date(expiresAt).getFullYear();
+  if (expYear >= 2090) return `${name} (пожизненный)`;
+  return `${name} до ${formatDate(expiresAt)}`;
+}
+
 export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Props) {
   const [data, setData] = useState<SuperAdminDashboard | null>(null);
+  const [groupMeta, setGroupMeta] = useState<Record<number, VkAdminGroup>>({});
+  const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -47,15 +70,30 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
   const [promoDays, setPromoDays] = useState(30);
   const [promoMaxUses, setPromoMaxUses] = useState(1);
 
-  const [filter, setFilter] = useState<'all' | 'paid' | 'trial' | 'uninitialized'>('all');
+  const [grantGroupId, setGrantGroupId] = useState('');
+  const [grantPlan, setGrantPlan] = useState<SubscriptionPlan>('premium');
+  const [grantDays, setGrantDays] = useState(30);
+  const [resetAdminVkId, setResetAdminVkId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getSuperAdminDashboard(vkId);
-      setData(res);
+      const [dash, tList] = await Promise.all([
+        getSuperAdminDashboard(vkId),
+        superAdminListTickets(vkId).catch(() => []),
+      ]);
+      setData(dash);
+      setTickets(tList);
+
+      const ids = dash.communities.map((c) => c.vk_group_id).filter((id) => id > 0);
+      if (ids.length > 0) {
+        const fetched = await fetchGroupsInfoByIds(ids).catch(() => ({}));
+        if (Object.keys(fetched).length > 0) {
+          setGroupMeta((prev) => ({ ...prev, ...fetched }));
+        }
+      }
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Ошибка загрузки панели платформы');
+      onError(err instanceof Error ? err.message : 'Не удалось загрузить пульт');
     } finally {
       setLoading(false);
     }
@@ -65,34 +103,12 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
     void load();
   }, [load]);
 
-  const generateRandomCode = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let suffix = '';
-    for (let i = 0; i < 4; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
-    setPromoCode(`${promoPlan === 'premium' ? 'FEST' : 'CLUB'}-${suffix}`);
-  };
-
-  const handleCreatePromo = async () => {
-    if (!promoCode.trim() || busy) return;
-    setBusy(true);
-    try {
-      await superAdminCreatePromocode(vkId, promoCode.trim(), promoPlan, promoDays, promoMaxUses);
-      onSuccess(`Промокод ${promoCode.trim().toUpperCase()} создан`);
-      setPromoCode('');
-      await load();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Ошибка создания промокода');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleTogglePromo = async (code: string, currentActive: boolean) => {
+  const run = async (fn: () => Promise<unknown>, okText: string) => {
     if (busy) return;
     setBusy(true);
     try {
-      await superAdminTogglePromocode(vkId, code, !currentActive);
-      onSuccess(!currentActive ? `Промокод ${code} включён` : `Промокод ${code} отключён`);
+      await fn();
+      onSuccess(okText);
       await load();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка');
@@ -100,145 +116,164 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
       setBusy(false);
     }
   };
-
-  const handleGrantPlan = async (targetGroupId: number, plan: 'club' | 'premium', days: number) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await superAdminGrantPlan(vkId, targetGroupId, plan, days);
-      onSuccess(`Сообществу club${targetGroupId} выдан тариф «${PLAN_NAMES[plan]}» на ${days} дн.`);
-      await load();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Ошибка выдачи тарифа');
-    } finally {
-      setBusy(false);
-    }
+  const handleCreatePromo = async () => {
+    const clean = promoCode.trim().toUpperCase();
+    if (!clean) return;
+    await run(
+      () => superAdminCreatePromocode(vkId, clean, promoPlan, promoDays, promoMaxUses),
+      `Промокод ${clean} создан`
+    );
+    setPromoCode('');
   };
 
-  const handleResetTrial = async (targetVkId: string) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await superAdminResetTrial(vkId, targetVkId);
-      onSuccess(`Пробный период для id${targetVkId} сброшен`);
-      await load();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Ошибка сброса триала');
-    } finally {
-      setBusy(false);
+  const handleGrant = async () => {
+    const gid = Number(grantGroupId.replace(/\D/g, ''));
+    if (!gid) {
+      onError('Введите числовой ID сообщества');
+      return;
     }
+    await run(
+      () => superAdminGrantPlan(vkId, gid, grantPlan, grantPlan === 'free_trial' ? null : grantDays),
+      `Тариф для club${gid} обновлён`
+    );
+    setGrantGroupId('');
+  };
+
+  const handleResetTrial = async () => {
+    const clean = resetAdminVkId.trim().replace(/\D/g, '');
+    if (!clean) {
+      onError('Введите числовой VK ID администратора');
+      return;
+    }
+    await run(
+      () => superAdminResetTrial(vkId, clean),
+      `Пробный период для id${clean} восстановлен`
+    );
+    setResetAdminVkId('');
   };
 
   if (loading && !data) {
     return (
       <div className="card p-8 text-center">
-        <p className="font-ui text-sm text-stone-500">Загрузка сводки платформы…</p>
+        <p className="font-ui text-sm text-stone-500">Загрузка пульта платформы…</p>
       </div>
     );
   }
 
   if (!data) return null;
 
-  const communities = Array.isArray(data.communities) ? data.communities : [];
-  const promocodes = Array.isArray(data.promocodes) ? data.promocodes : [];
-  const errors = Array.isArray(data.errors) ? data.errors : [];
-  const stats = data.stats ?? { communities_total: 0, paid_active: 0, games_total: 0, users_total: 0 };
-
-  const filteredCommunities = communities.filter((c) => {
-    if (filter === 'paid') return c.effective_plan === 'club' || c.effective_plan === 'premium';
-    if (filter === 'trial') return c.effective_plan === 'free_trial';
-    if (filter === 'uninitialized') return !c.initialized;
-    return true;
-  });
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="card p-5">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-ui flex items-center gap-2 text-lg font-semibold text-stone-900">
+          <h2 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
             <ShieldCheck className="h-5 w-5 text-emerald-700" />
-            Пульт управления платформой
+            Пульт платформы «Турнир талантов»
           </h2>
-          <button onClick={() => void load()} disabled={busy || loading} className="btn-secondary px-3 py-1.5 text-xs">
+          <button onClick={() => void load()} disabled={loading} className="btn-secondary px-3 py-1.5 text-xs">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Обновить
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl bg-stone-50 p-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="rounded-xl bg-stone-50 p-3 text-center">
+            <p className="text-2xl font-bold text-stone-900">{data.stats.communities_total}</p>
             <p className="font-ui text-xs text-stone-500">Сообществ</p>
-            <p className="mt-1 text-xl font-bold text-stone-900">{stats.communities_total}</p>
           </div>
-          <div className="rounded-xl bg-emerald-50 p-3">
-            <p className="font-ui text-xs text-emerald-800">Платных активных</p>
-            <p className="mt-1 text-xl font-bold text-emerald-900">{stats.paid_active}</p>
+          <div className="rounded-xl bg-emerald-50 p-3 text-center">
+            <p className="text-2xl font-bold text-emerald-800">{data.stats.paid_active}</p>
+            <p className="font-ui text-xs text-emerald-700">Активных подписок</p>
           </div>
-          <div className="rounded-xl bg-amber-50 p-3">
-            <p className="font-ui text-xs text-amber-800">Всего выпусков</p>
-            <p className="mt-1 text-xl font-bold text-amber-900">{stats.games_total}</p>
+          <div className="rounded-xl bg-stone-50 p-3 text-center">
+            <p className="text-2xl font-bold text-stone-900">{data.stats.games_total}</p>
+            <p className="font-ui text-xs text-stone-500">Выпусков проведено</p>
           </div>
-          <div className="rounded-xl bg-stone-50 p-3">
+          <div className="rounded-xl bg-stone-50 p-3 text-center">
+            <p className="text-2xl font-bold text-stone-900">{data.stats.users_total}</p>
             <p className="font-ui text-xs text-stone-500">Пользователей</p>
-            <p className="mt-1 text-xl font-bold text-stone-900">{stats.users_total}</p>
           </div>
         </div>
       </div>
 
       <div className="card p-5">
         <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-stone-900">
-          <Ticket className="h-4 w-4 text-emerald-700" />
+          <Ticket className="h-4 w-4 text-amber-600" />
           Промокоды
         </h3>
 
-        <div className="mb-4 space-y-3 rounded-xl bg-stone-50 p-3.5">
-          <div className="flex gap-2">
+        <div className="space-y-2 rounded-xl bg-stone-50 p-3.5">
+          <div className="grid gap-2 sm:grid-cols-2">
             <input
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-              placeholder="Код (например, POET30)"
-              className="input flex-1 bg-white text-sm"
+              placeholder="Код (например, DRUG-VIP)"
+              className="input bg-white text-sm"
             />
-            <button type="button" onClick={generateRandomCode} className="btn-secondary shrink-0 px-3 text-xs">
-              Сгенерировать
-            </button>
+            <select
+              value={promoPlan}
+              onChange={(e) => setPromoPlan(e.target.value as 'club' | 'premium')}
+              className="input bg-white text-sm"
+            >
+              <option value="premium">Тариф «Фестиваль» (полный)</option>
+              <option value="club">Тариф «Клубный»</option>
+            </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="font-ui mb-1 block text-[11px] text-stone-500">Тариф</label>
-              <select
-                value={promoPlan}
-                onChange={(e) => setPromoPlan(e.target.value as 'club' | 'premium')}
-                className="input bg-white text-xs"
-              >
-                <option value="club">Клубный (190 ₽)</option>
-                <option value="premium">Фестиваль (490 ₽)</option>
-              </select>
-            </div>
-            <div>
-              <label className="font-ui mb-1 block text-[11px] text-stone-500">Срок (дней)</label>
-              <select
-                value={promoDays}
-                onChange={(e) => setPromoDays(Number(e.target.value))}
-                className="input bg-white text-xs"
-              >
-                <option value={7}>7 дней</option>
-                <option value={30}>30 дней</option>
-                <option value={90}>90 дней</option>
-                <option value={365}>365 дней</option>
-              </select>
-            </div>
-            <div>
-              <label className="font-ui mb-1 block text-[11px] text-stone-500">Активаций</label>
+              <label className="font-ui mb-1 block text-xs text-stone-500">Срок (дней)</label>
               <input
                 type="number"
                 min={1}
-                max={1000}
-                value={promoMaxUses}
-                onChange={(e) => setPromoMaxUses(Math.max(1, Number(e.target.value)))}
-                className="input bg-white text-xs"
+                value={promoDays}
+                onChange={(e) => setPromoDays(Math.max(1, Number(e.target.value)))}
+                className="input bg-white text-sm"
               />
             </div>
+            <div>
+              <label className="font-ui mb-1 block text-xs text-stone-500">Макс. активаций</label>
+              <input
+                type="number"
+                min={1}
+                value={promoMaxUses}
+                onChange={(e) => setPromoMaxUses(Math.max(1, Number(e.target.value)))}
+                className="input bg-white text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setPromoPlan('premium');
+                setPromoDays(30);
+              }}
+              className="btn-secondary px-2.5 py-1 text-[11px]"
+            >
+              30 дней
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPromoPlan('premium');
+                setPromoDays(365);
+              }}
+              className="btn-secondary px-2.5 py-1 text-[11px]"
+            >
+              1 год
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPromoPlan('premium');
+                setPromoDays(36500);
+              }}
+              className="btn-secondary border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-900"
+            >
+              Пожизненный (100 лет)
+            </button>
           </div>
 
           <button onClick={handleCreatePromo} disabled={!promoCode.trim() || busy} className="btn-primary w-full text-xs">
@@ -246,200 +281,336 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
             Создать промокод
           </button>
         </div>
-
-        <div className="space-y-2">
-          {promocodes.map((p) => (
-            <div key={p.code} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-100 px-3.5 py-2.5">
-              <div>
-                <span className="font-mono text-sm font-bold text-stone-900">{p.code}</span>
-                <span className="font-ui ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                  {PLAN_NAMES[p.plan]} · {p.duration_days} дн.
-                </span>
-                <p className="font-ui mt-0.5 text-xs text-stone-500">
-                  Использовано: {p.used_count} из {p.max_uses}
-                </p>
-              </div>
-              <button
-                onClick={() => handleTogglePromo(p.code, p.is_active)}
-                disabled={busy}
-                className={`font-ui rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  p.is_active ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                }`}
-              >
-                {p.is_active ? 'Отключить' : 'Включить'}
-              </button>
-            </div>
-          ))}
-        </div>
+        {data.promocodes.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {data.promocodes.map((p) => {
+              const exhausted = p.used_count >= p.max_uses;
+              const isLifetime = p.duration_days >= 30000;
+              return (
+                <div
+                  key={p.code}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    exhausted || !p.is_active ? 'border-stone-200 bg-stone-50/70 opacity-75' : 'border-stone-200 bg-white'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-stone-900">{p.code}</span>
+                      {exhausted && (
+                        <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-semibold text-stone-700">
+                          Исчерпан
+                        </span>
+                      )}
+                      {isLifetime && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                          Пожизненный
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-stone-500">
+                      {p.plan === 'premium' ? 'Фестиваль' : 'Клубный'} ·{' '}
+                      {isLifetime ? 'бессрочно' : `${p.duration_days} дн.`} · использован {p.used_count}/{p.max_uses}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() =>
+                        run(
+                          () => superAdminSetPromocodeActive(vkId, p.code, !p.is_active),
+                          p.is_active ? 'Промокод отключён' : 'Промокод включён'
+                        )
+                      }
+                      disabled={busy}
+                      className={`rounded-lg px-2.5 py-1 font-medium ${
+                        p.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-500'
+                      }`}
+                    >
+                      {p.is_active ? 'Активен' : 'Выключен'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (confirm(`Удалить промокод ${p.code}?`)) {
+                          void run(() => superAdminDeletePromocode(vkId, p.code), `Промокод ${p.code} удалён`);
+                        }
+                      }}
+                      disabled={busy}
+                      title="Удалить промокод"
+                      className="rounded-lg p-1.5 text-stone-400 transition hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="card p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-            <Building2 className="h-4 w-4 text-emerald-700" />
-            Подключённые сообщества ({filteredCommunities.length})
-          </h3>
-          <div className="font-ui flex flex-wrap gap-1 text-xs">
-            {[
-              { id: 'all', label: 'Все' },
-              { id: 'paid', label: 'Платные' },
-              { id: 'trial', label: 'Триал' },
-              { id: 'uninitialized', label: 'Не настроены' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id as typeof filter)}
-                className={`rounded-lg px-2.5 py-1 transition ${
-                  filter === tab.id ? 'bg-emerald-800 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-stone-900">
+          <Crown className="h-4 w-4 text-amber-600" />
+          Ручное управление подпиской сообщества
+        </h3>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <input
+            value={grantGroupId}
+            onChange={(e) => setGrantGroupId(e.target.value)}
+            placeholder="ID группы (например, 123456)"
+            className="input text-sm"
+          />
+          <select
+            value={grantPlan}
+            onChange={(e) => setGrantPlan(e.target.value as SubscriptionPlan)}
+            className="input text-sm"
+          >
+            <option value="premium">Фестиваль</option>
+            <option value="club">Клубный</option>
+            <option value="free_trial">Сбросить на Пробный</option>
+          </select>
+          <input
+            type="number"
+            min={1}
+            value={grantDays}
+            disabled={grantPlan === 'free_trial'}
+            onChange={(e) => setGrantDays(Math.max(1, Number(e.target.value)))}
+            placeholder="Дней"
+            className="input text-sm"
+          />
+        </div>
+        <button onClick={handleGrant} disabled={!grantGroupId.trim() || busy} className="btn-primary mt-2.5 w-full text-xs">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          Применить тариф
+        </button>
+
+        <div className="mt-4 border-t border-stone-100 pt-4">
+          <p className="font-ui mb-2 text-xs font-medium text-stone-600">
+            Восстановить 1 бесплатный пробный выпуск для администратора
+          </p>
+          <div className="flex gap-2">
+            <input
+              value={resetAdminVkId}
+              onChange={(e) => setResetAdminVkId(e.target.value)}
+              placeholder="VK ID админа (например, 123456789)"
+              className="input flex-1 text-sm"
+            />
+            <button onClick={handleResetTrial} disabled={!resetAdminVkId.trim() || busy} className="btn-secondary shrink-0 text-xs">
+              <RotateCcw className="h-3.5 w-3.5" />
+              Сбросить триал админу
+            </button>
           </div>
         </div>
+      </div>
+      <div className="card p-5">
+        <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-stone-900">
+          <Building2 className="h-4 w-4 text-emerald-700" />
+          Подключённые сообщества ({data.communities.length})
+        </h3>
+        <div className="space-y-2.5">
+          {data.communities.map((c) => {
+            const meta = groupMeta[c.vk_group_id];
+            const title =
+              c.vk_group_id === 0
+                ? 'Тестовый стенд (группа 0)'
+                : meta?.name || `Сообщество club${c.vk_group_id}`;
 
-        <div className="space-y-3">
-          {filteredCommunities.map((c) => {
-            const isPaid = c.effective_plan === 'club' || c.effective_plan === 'premium';
             return (
-              <div key={c.vk_group_id} className="rounded-xl border border-stone-200 bg-stone-50/40 p-4">
+              <div key={c.vk_group_id} className="rounded-xl border border-stone-200 bg-white p-3.5 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {meta?.photo_url ? (
+                      <img src={meta.photo_url} alt="" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800/10 font-ui text-xs font-bold text-emerald-900">
+                        {title.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
                       {c.vk_group_id > 0 ? (
                         <a
-                          href={`https://vk.com{c.vk_group_id}`}
+                          href={`${VK_CLUB_BASE}${c.vk_group_id}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-ui text-sm font-semibold text-emerald-900 underline-offset-2 hover:underline"
+                          className="font-ui block truncate text-sm font-semibold text-stone-900 hover:underline"
                         >
-                          Сообщество club{c.vk_group_id}
+                          {title} <span className="font-normal text-stone-400">(club{c.vk_group_id})</span>
                         </a>
                       ) : (
-                        <span className="font-ui text-sm font-semibold text-stone-700">Тестовый стенд (группа 0)</span>
+                        <span className="font-ui text-sm font-semibold text-stone-900">{title}</span>
                       )}
-                      <span
-                        className={`font-ui rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                          isPaid ? 'bg-amber-100 text-amber-900' : 'bg-stone-200 text-stone-700'
-                        }`}
-                      >
-                        {PLAN_NAMES[c.effective_plan]}
-                        {isPaid && c.expires_at ? ` до ${formatDate(c.expires_at)}` : ''}
+                      <span className="text-stone-500">
+                        {termsFor(c.format).formatName} · {c.access_mode === 'open' ? 'открытый' : 'закрытый'}
                       </span>
                     </div>
-
-                    {c.chief_admin && (
-                      <p className="font-ui mt-1 text-xs text-stone-600">
-                        Главный админ:{' '}
-                        <a
-                          href={`https://vk.com{c.chief_admin.vk_id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-medium text-emerald-800 hover:underline"
-                        >
-                          {[c.chief_admin.first_name, c.chief_admin.last_name].filter(Boolean).join(' ') || `id${c.chief_admin.vk_id}`}
-                        </a>
-                      </p>
-                    )}
                   </div>
-
-                  <div className="font-ui text-right text-xs text-stone-500">
-                    <p className="flex items-center justify-end gap-1">
-                      <Users className="h-3.5 w-3.5" />
-                      {c.approved_members} уч. {c.pending_members > 0 ? `(+${c.pending_members} ждут)` : ''}
-                    </p>
-                    <p className="mt-0.5">Выпусков: {c.games_created}</p>
-                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-medium ${
+                      c.effective_plan === 'premium'
+                        ? 'bg-amber-100 text-amber-900'
+                        : c.effective_plan === 'club'
+                          ? 'bg-emerald-100 text-emerald-900'
+                          : 'bg-stone-100 text-stone-600'
+                    }`}
+                  >
+                    {planLabel(c.effective_plan, c.expires_at)}
+                  </span>
                 </div>
 
-                <div className="font-ui mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs text-stone-600">
-                  {!c.initialized ? (
-                    <span className="flex items-center gap-1 text-amber-700">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Застряли на стартовой настройке
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-stone-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="h-3.5 w-3.5" />
+                    {c.approved_members} уч. {c.pending_members > 0 ? `(+${c.pending_members} ждут)` : ''}
+                  </span>
+                  <span>Выпусков: {c.games_created}</span>
+                  {c.chief_admin && (
+                    <span>
+                      Админ:{' '}
+                      <a
+                        href={`${VK_PROFILE_BASE}${c.chief_admin.vk_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-800 hover:underline"
+                      >
+                        {c.chief_admin.first_name} {c.chief_admin.last_name}
+                      </a>
                     </span>
-                  ) : c.last_game ? (
-                    <span className="flex items-center gap-1 text-emerald-800">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Выпуск №{c.last_game.number}: {PHASE_NAMES[c.last_game.phase]} · работ: {c.last_game.poems_count}
-                    </span>
-                  ) : (
-                    <span>Настроено, но первый выпуск ещё не создан</span>
                   )}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <button
-                    onClick={() => handleGrantPlan(c.vk_group_id, 'club', 30)}
-                    disabled={busy}
-                    className="btn-secondary px-2.5 py-1 text-xs"
-                  >
-                    <Crown className="h-3 w-3 text-emerald-700" />
-                    +30 дн. Клубный
-                  </button>
-                  <button
-                    onClick={() => handleGrantPlan(c.vk_group_id, 'premium', 30)}
-                    disabled={busy}
-                    className="btn-secondary px-2.5 py-1 text-xs"
-                  >
-                    <Crown className="h-3 w-3 text-amber-600" />
-                    +30 дн. Фестиваль
-                  </button>
-                  <button
-                    onClick={() => handleGrantPlan(c.vk_group_id, 'premium', 365)}
-                    disabled={busy}
-                    className="btn-secondary px-2.5 py-1 text-xs"
-                  >
-                    +1 год Фестиваль
-                  </button>
-                                  {onInspectGroup && c.vk_group_id > 0 && (
+                {c.last_game && (
+                  <p className="mt-1.5 rounded-lg bg-stone-50 px-2.5 py-1.5 text-stone-600">
+                    Выпуск №{c.last_game.number}: «{c.last_game.theme}» · {PHASE_LABELS[c.last_game.phase]} · работ: {c.last_game.poems_count}
+                  </p>
+                )}
+
+                {c.vk_group_id > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {onInspectGroup && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectGroup(c.vk_group_id)}
+                        className="btn-primary px-2.5 py-1 text-xs"
+                      >
+                        <Eye className="h-3 w-3" />
+                        Войти (просмотр)
+                      </button>
+                    )}
+                    <button
+                      onClick={() => run(() => superAdminGrantPlan(vkId, c.vk_group_id, 'premium', 30), '+30 дней Фестиваль')}
+                      disabled={busy}
+                      className="btn-secondary px-2.5 py-1 text-xs"
+                    >
+                      +30 дн. Фестиваль
+                    </button>
+                    <button
+                      onClick={() => run(() => superAdminGrantPlan(vkId, c.vk_group_id, 'premium', 36500), 'Пожизненный Фестиваль')}
+                      disabled={busy}
+                      className="btn-secondary px-2.5 py-1 text-xs"
+                    >
+                      Пожизненный VIP
+                    </button>
                     <button
                       type="button"
-                      onClick={() => onInspectGroup(c.vk_group_id)}
-                      className="btn-primary px-2.5 py-1 text-xs"
-                    >
-                      <Eye className="h-3 w-3" />
-                      Войти (просмотр)
-                    </button>
-                  )}
-                  {c.chief_admin && (
-                    <button
-                      onClick={() => handleResetTrial(c.chief_admin!.vk_id)}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `Удалить сообщество «${title}» (club${c.vk_group_id}) и все его выпуски, работы и участников с платформы навсегда?`
+                          )
+                        ) {
+                          void run(
+                            () => superAdminDeleteCommunity(vkId, c.vk_group_id),
+                            `Сообщество club${c.vk_group_id} удалено`
+                          );
+                        }
+                      }}
                       disabled={busy}
-                      title="Разрешить этому админу ещё один бесплатный триал"
-                      className="font-ui ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-stone-500 hover:bg-stone-200"
+                      className="btn-danger px-2.5 py-1 text-xs"
                     >
-                      <RotateCcw className="h-3 w-3" />
-                      Сбросить триал админу
+                      <Trash2 className="h-3 w-3" />
+                      Удалить сообщество
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       </div>
 
-      {errors.length > 0 && (
-        <div className="card p-5">
-          <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-red-800">
-            <AlertTriangle className="h-4 w-4" />
-            Последние ошибки сервиса ({errors.length})
-          </h3>
-          <div className="space-y-2">
-            {errors.map((e) => (
-              <div key={e.id} className="rounded-xl bg-red-50 px-3.5 py-2 text-xs text-red-900">
-                <p className="font-medium">
-                  {formatDate(e.created_at)} · club{e.vk_group_id ?? 0} · id{e.vk_id ?? '?'} ({e.context})
-                </p>
-                <p className="mt-0.5 text-red-700">{e.message}</p>
+      <div className="card p-5">
+        <h3 className="font-ui mb-3 flex items-center gap-2 text-base font-semibold text-stone-900">
+          <MessageCircleQuestion className="h-4 w-4 text-emerald-700" />
+          Обращения в техподдержку ({tickets.filter((t) => t.status === 'open').length} открытых)
+        </h3>
+        {tickets.length === 0 ? (
+          <p className="font-ui text-xs text-stone-400">Обращений пока нет.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {tickets.map((t) => (
+              <div
+                key={t.id}
+                className={`rounded-xl border p-3 text-xs ${
+                  t.status === 'open' ? 'border-emerald-200 bg-emerald-50/40' : 'border-stone-200 bg-stone-50/60 opacity-75'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <a
+                      href={`${VK_PROFILE_BASE}${t.vk_id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-ui font-semibold text-emerald-900 hover:underline"
+                    >
+                      {[t.first_name, t.last_name].filter(Boolean).join(' ') || `id${t.vk_id}`}
+                    </a>
+                    {t.vk_group_id > 0 && <span className="ml-1.5 text-stone-400">(club{t.vk_group_id})</span>}
+                  </div>
+                  <span className="text-stone-400">{formatMsk(t.created_at)}</span>
+                </div>
+                {t.subject && <p className="font-ui mt-1 font-semibold text-stone-800">{t.subject}</p>}
+                <p className="mt-1 whitespace-pre-wrap text-stone-700">{t.message}</p>
+                {t.status === 'open' && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run(() => superAdminResolveTicket(vkId, t.id), 'Обращение отмечено как решённое')}
+                    className="btn-secondary mt-2 px-2.5 py-1 text-xs"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                    Отметить решённым
+                  </button>
+                )}
               </div>
             ))}
           </div>
+        )}
+      </div>
+
+      <div className="card p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <AlertTriangle className="h-4 w-4 text-red-600" />
+            Журнал сбоев ({data.errors.length})
+          </h3>
+          {data.errors.length > 0 && (
+            <button
+              onClick={() => run(() => clearAppErrors(vkId), 'Журнал очищен')}
+              disabled={busy}
+              className="btn-secondary px-3 py-1 text-xs"
+            >
+              Очистить
+            </button>
+          )}
         </div>
-      )}
-    </div>
-  );
-}
+        {data.errors.length === 0 ? (
+          <p className="font-ui text-xs text-stone-400">Ошибок не зафиксировано.</p>
+        ) : (
+          <div className="space-y-2">
+            {data.errors.map((err) => (
+              <div key={err.id} className="rounded-xl border border-red-100 bg-red-50/40 p-3 text-xs">
+                <div className="flex justify-between text-stone-400">
+                  <span>{err.context}</span>
+                  <span>{formatMsk(err.created_at)}</span>
+                </div>
+                <p className="mt-1 font-medium text-red-900">{err.message}</p>
