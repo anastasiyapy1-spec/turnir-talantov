@@ -268,13 +268,6 @@ export function ConnectCommunity({
     await handleOpenGroup(gid, false);
   };
 
-  const handleAddShortcut = async () => {
-    try {
-      await bridge.send('VKWebAppAddToHomeScreen');
-    } catch {
-      onError('Добавление ярлыка доступно в мобильном приложении ВКонтакте (или через меню браузера «На экран Домой»).');
-    }
-  };
   const renderContestCard = (
     item: CommunityCatalogItem,
     options: { asAdmin: boolean; showLeave?: boolean; actionLabel: string }
@@ -387,14 +380,6 @@ export function ConnectCommunity({
             Как всё устроено
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => void handleAddShortcut()}
-          className="btn-secondary flex-1 justify-center text-xs"
-        >
-          <Smartphone className="h-3.5 w-3.5 text-emerald-700" />
-          Ярлык на рабочий стол
-        </button>
       </div>
 
       <div className="card overflow-hidden border-emerald-200">
