@@ -96,6 +96,7 @@ export async function getAppState(vkId: string, groupId: number): Promise<AppSta
           max_poems_per_author: gameRaw.max_poems_per_author ? Number(gameRaw.max_poems_per_author) : 3,
           is_kids_contest: gameRaw.is_kids_contest === true,
           subscribers_only: gameRaw.subscribers_only === true,
+          allow_parent_submissions: gameRaw.allow_parent_submissions === true,
         }
       : null,
     phase: (data.phase as AppState['phase']) ?? 'no_game',
@@ -104,7 +105,8 @@ export async function getAppState(vkId: string, groupId: number): Promise<AppSta
     is_super_admin: data.is_super_admin === true,
     effective_plan: (data.effective_plan as SubscriptionPlan) ?? 'free_trial',
     default_reviews_disabled: data.default_reviews_disabled === true,
-    my_child: (data.my_child as AppState['my_child']) ?? null,
+    my_children: Array.isArray(data.my_children) ? (data.my_children as AppState['my_children']) : [],
+    notifications_enabled: data.notifications_enabled === true,
     users_summary: (data.users_summary as AppState['users_summary']) ?? null,
     poems: Array.isArray(data.poems) ? (data.poems as AppState['poems']) : [],
   };
@@ -223,7 +225,8 @@ export const createGame = (
   submissionDeadline: string | null = null,
   votingDeadline: string | null = null,
   isKidsContest: boolean = false,
-  subscribersOnly: boolean = false
+  subscribersOnly: boolean = false,
+  allowParentSubmissions: boolean = false
 ) =>
   rpc(
     'create_game',
@@ -240,6 +243,7 @@ export const createGame = (
       p_voting_deadline: votingDeadline,
       p_is_kids: isKidsContest,
       p_subscribers_only: subscribersOnly,
+      p_allow_parent_submissions: allowParentSubmissions,
     },
     'Не удалось создать конкурс'
   );
@@ -384,6 +388,12 @@ export const superAdminTogglePromocode = (vkId: string, code: string, active: bo
 
 export const superAdminSetPromocodeActive = superAdminTogglePromocode;
 
+export const superAdminDeletePromocode = (vkId: string, code: string) =>
+  rpc('super_admin_delete_promocode', { p_vk_id: vkId, p_code: code }, 'Не удалось удалить промокод');
+
+export const superAdminDeleteCommunity = (vkId: string, groupId: number) =>
+  rpc('super_admin_delete_community', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось удалить сообщество');
+
 export const superAdminClearErrors = (vkId: string) =>
   rpc('super_admin_clear_errors', { p_vk_id: vkId }, 'Не удалось очистить журнал');
 
@@ -447,10 +457,47 @@ export const adminUnlinkRepresentative = (vkId: string, groupId: number, repId: 
 export const selectMyChild = (vkId: string, groupId: number, childId: string, relation: string) =>
   rpc('select_my_child', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_relation: relation }, 'Не удалось выбрать ребёнка');
 
+export const selectMyChildren = (vkId: string, groupId: number, childIds: string[], relation: string) =>
+  rpc(
+    'select_my_children',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_child_ids: childIds, p_relation: relation },
+    'Не удалось сохранить выбор детей'
+  );
+
 export const adminAddChildPoem = (vkId: string, groupId: number, childId: string, title: string, body: string) =>
   rpc('admin_add_child_poem', { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_title: title, p_body: body }, 'Не удалось загрузить работу');
-export const superAdminDeletePromocode = (vkId: string, code: string) =>
-  rpc('super_admin_delete_promocode', { p_vk_id: vkId, p_code: code }, 'Не удалось удалить промокод');
 
-export const superAdminDeleteCommunity = (vkId: string, groupId: number) =>
-  rpc('super_admin_delete_community', { p_vk_id: vkId, p_vk_group_id: groupId }, 'Не удалось удалить сообщество');
+export const parentAddChildPoem = (vkId: string, groupId: number, childId: string, title: string, body: string) =>
+  rpc(
+    'parent_add_child_poem',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_child_id: childId, p_title: title, p_body: body },
+    'Не удалось загрузить работу'
+  );
+
+export const submitSupportTicket = (vkId: string, groupId: number, subject: string, message: string) =>
+  rpc(
+    'submit_support_ticket',
+    { p_vk_id: vkId, p_vk_group_id: groupId, p_subject: subject, p_message: message },
+    'Не удалось отправить обращение'
+  );
+
+export interface SupportTicketRow {
+  id: string;
+  vk_group_id: number;
+  vk_id: string;
+  first_name: string;
+  last_name: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'resolved';
+  created_at: string;
+}
+
+export const superAdminListTickets = (vkId: string) =>
+  rpc<SupportTicketRow[]>('super_admin_list_tickets', { p_vk_id: vkId }, 'Не удалось загрузить обращения');
+
+export const superAdminResolveTicket = (vkId: string, ticketId: string) =>
+  rpc('super_admin_resolve_ticket', { p_vk_id: vkId, p_ticket_id: ticketId }, 'Не удалось закрыть обращение');
+
+export const setNotificationSubscription = (vkId: string, enabled: boolean) =>
+  rpc('set_notification_subscription', { p_vk_id: vkId, p_enabled: enabled }, 'Не удалось обновить подписку на уведомления');
