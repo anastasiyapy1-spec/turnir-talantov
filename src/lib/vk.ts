@@ -156,11 +156,13 @@ export function subscribeToFragmentGroup(onGroupChange: (newGroupId: number) => 
 }
 export async function addAppToCommunity(): Promise<number> {
   await initVkBridge();
-  const res = await bridge.send('VKWebAppAddToCommunity');
-  if (res && typeof res.group_id === 'number' && res.group_id > 0) {
-    return res.group_id;
+  const res = await withTimeout(bridge.send('VKWebAppAddToCommunity'), 30000);
+  const rawId = (res as { group_id?: number | string })?.group_id;
+  const numId = typeof rawId === 'number' ? rawId : typeof rawId === 'string' && /^\d+$/.test(rawId) ? Number(rawId) : 0;
+  if (numId > 0) {
+    return numId;
   }
-  throw new Error('Не удалось получить ID выбранного сообщества');
+  throw new Error('ВКонтакте не передал ID сообщества. Если группа уже подключена, нажмите кнопку «Показать мои сообщества ВК» ниже.');
 }
 
 export interface VkAdminGroup {
