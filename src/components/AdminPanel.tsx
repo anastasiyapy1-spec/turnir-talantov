@@ -54,7 +54,7 @@ import { buildAnthologyText, buildInvitationText, buildResultsListText, buildRes
 import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
 import { displayName, roleLabel, statusLabel } from '@/lib/types';
 import type { AccessMode, AdminUserRow, ContestFormat, CurrentUser, Game, Phase, Poem } from '@/lib/types';
-import { fetchGroupsInfoByIds, sendText, shareResult, shareToChat } from '@/lib/vk';
+import { copyTextSafe, fetchGroupsInfoByIds, sendText, shareResult, shareToChat } from '@/lib/vk';
 import { SubscriptionBlock } from './SubscriptionBlock';
 
 const APP_BASE_URL = ['https://vk.ru', 'app54945253'].join('/');
@@ -124,7 +124,9 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
 
   const [supportSubject, setSupportSubject] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
+  const [supportImage, setSupportImage] = useState('');
   const [sendingTicket, setSendingTicket] = useState(false);
+  const supportFileRef = useRef<HTMLInputElement | null>(null);
 
   const [openSection, setOpenSection] = useState<AdminSection>('create');
   const toggleSection = (key: Exclude<AdminSection, null>) => {
@@ -324,7 +326,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     const text = buildAnthology();
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyTextSafe(text);
       onSuccess('Сборник скопирован');
     } catch {
       onError('Не удалось скопировать');
@@ -367,7 +369,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
   const handleCopyResultsList = async () => {
     if (!cleanCurrentGame) return;
     try {
-      await navigator.clipboard.writeText(buildResultsListText(cleanCurrentGame, poems));
+      await copyTextSafe(buildResultsListText(cleanCurrentGame, poems));
       onSuccess('Список итогов скопирован');
     } catch {
       onError('Не удалось скопировать');
@@ -408,7 +410,7 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
     const text = await buildFullInvite();
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyTextSafe(text);
       onSuccess('Приглашение скопировано');
     } catch {
       onError('Не удалось скопировать');
@@ -643,274 +645,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
                   <label className="font-ui mb-1 block text-xs text-stone-600">Окончание приёма работ</label>
-                  <input
-                    type="datetime-local"
-                    value={submissionDeadline}
-                    onChange={(e) => setSubmissionDeadline(e.target.value)}
-                    className="input bg-white text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="font-ui mb-1 block text-xs text-stone-600">Окончание голосования</label>
-                  <input
-                    type="datetime-local"
-                    value={votingDeadline}
-                    onChange={(e) => setVotingDeadline(e.target.value)}
-                    className="input bg-white text-xs"
-                  />
-                </div>
-              </div>
-              <p className="font-ui text-[11px] text-stone-500">
-                Если оставить даты пустыми, сработает стандартное расписание (приём до пятницы 12:00 МСК, голосование до субботы 12:00 МСК).
-              </p>
-            </div>
-
-            {isFestival && (
-              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
-                <p className="font-ui flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                  <Crown className="h-3.5 w-3.5 text-amber-600" />
-                  Максимум работ от одного участника (тариф «Фестиваль»)
-                </p>
-                <div className="grid grid-cols-4 gap-2">
-                  {[1, 2, 3, 5].map((cnt) => (
-                    <button
-                      key={cnt}
-                      type="button"
-                      onClick={() => setMaxPoemsPerAuthor(cnt)}
-                      className={`font-ui rounded-xl border py-2 text-xs font-semibold transition ${
-                        maxPoemsPerAuthor === cnt
-                          ? 'border-emerald-700 bg-emerald-800 text-white'
-                          : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                      }`}
-                    >
-                      {cnt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <label className="font-ui flex cursor-pointer items-center gap-2.5 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm text-stone-700">
-              <input
-                type="checkbox"
-                checked={allowDisableReviews}
-                onChange={(e) => setAllowDisableReviews(e.target.checked)}
-                className="h-4 w-4 accent-emerald-800"
-              />
-              Разрешить авторам отключать рецензии на свои работы
-            </label>
-
-            <button onClick={handleCreateGame} disabled={!theme.trim() || creating || processingImg} className="btn-primary w-full">
-              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
-              Запустить выпуск №{gameNumber}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="card overflow-hidden border-amber-200">
-        <button
-          type="button"
-          onClick={() => toggleSection('kids')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
-        >
-          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-            <Baby className="h-4 w-4 text-amber-600" />
-            Список воспитанников группы
-            {childrenList.length > 0 && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                {childrenList.length}
-              </span>
-            )}
-          </span>
-          {openSection === 'kids' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
-        </button>
-
-        {openSection === 'kids' && (
-          <div className="space-y-4 border-t border-stone-100 p-5">
-            <p className="font-ui rounded-xl bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
-              Загрузить фото работ детей можно прямо на вкладке <strong>«Текущий конкурс»</strong>. Здесь ведётся список группы и контроль представителей семьи.
-            </p>
-
-            <div className="space-y-2">
-              <p className="font-ui text-xs font-medium text-stone-600">Добавить воспитанников (каждого с новой строки)</p>
-              <textarea
-                value={bulkChildrenText}
-                onChange={(e) => setBulkChildrenText(e.target.value)}
-                placeholder={'Иванов Саша\nПетрова Маша\nСидоров Коля'}
-                rows={4}
-                className="input resize-y text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => void handleBulkAddChildren()}
-                disabled={busy || !bulkChildrenText.trim()}
-                className="btn-secondary w-full text-xs"
-              >
-                <UserPlus className="h-4 w-4 text-emerald-700" />
-                Добавить в список группы
-              </button>
-            </div>
-
-            {childrenList.length > 0 && (
-              <div className="space-y-2 border-t border-stone-100 pt-3">
-                <p className="font-ui text-xs font-medium text-stone-500">
-                  Список группы ({childrenList.length}) и представители семьи:
-                </p>
-                {childrenList.map((child) => (
-                  <div key={child.id} className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-ui font-semibold text-stone-900">
-                        {child.child_name}{' '}
-                        <span className="font-normal text-stone-500">({child.reps_count}/2)</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runAction(() => adminDeleteChild(user.vk_id, groupId, child.id), 'Удалено из списка')
-                        }
-                        disabled={busy}
-                        title="Удалить ребёнка из списка"
-                        className="rounded-lg p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    {child.representatives.length > 0 ? (
-                      <div className="mt-1.5 space-y-1">
-                        {child.representatives.map((rep) => (
-                          <div key={rep.id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1">
-                            <a
-                              href={`${VK_PROFILE_BASE}${rep.vk_id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="font-ui text-emerald-800 hover:underline"
-                            >
-                              {[rep.first_name, rep.last_name].filter(Boolean).join(' ') || `id${rep.vk_id}`}
-                              {rep.relation ? ` · ${rep.relation}` : ''}
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                runAction(
-                                  () => adminUnlinkRepresentative(user.vk_id, groupId, rep.id),
-                                  'Представитель отвязан'
-                                )
-                              }
-                              disabled={busy}
-                              title="Отвязать представителя"
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-red-600 hover:bg-red-50"
-                            >
-                              <X className="h-3 w-3" />
-                              Отвязать
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="font-ui mt-1 text-[11px] text-stone-400">Представители семьи ещё не выбрали</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="card overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('settings')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
-        >
-          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-            <Settings className="h-4 w-4 text-emerald-700" />
-            Ссылка на сообщество или чат
-          </span>
-          {openSection === 'settings' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
-        </button>
-
-        {openSection === 'settings' && (
-          <div className="space-y-3 border-t border-stone-100 p-5">
-            <div>
-              <label className="font-ui mb-1 block text-xs font-medium text-stone-600">
-                Ссылка для кнопки в верхней шапке приложения
-              </label>
-              <input
-                value={chatUrl}
-                onChange={(e) => setChatUrl(e.target.value)}
-                placeholder="Вставьте ссылку на ваше сообщество или чат"
-                maxLength={500}
-                className="input"
-              />
-            </div>
-
-            <button onClick={handleSaveSettings} disabled={savingSettings} className="btn-primary w-full">
-              {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              Сохранить ссылку
-            </button>
-          </div>
-        )}
-      </div>
-
-      {cleanCurrentGame && (
-        <div className="card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => toggleSection('tools')}
-            className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
-          >
-            <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-              <BookOpen className="h-4 w-4 text-emerald-700" />
-              Инструменты выпуска №{cleanCurrentGame.number}
-            </span>
-            {openSection === 'tools' ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
-          </button>
-
-          {openSection === 'tools' && (
-            <div className="space-y-4 border-t border-stone-100 p-5">
-              {phase === 'submission' && (
-                <div className="space-y-2">
-                  <p className="font-ui text-xs font-medium text-stone-500">Приглашение авторов и родителей</p>
-                  <div className="flex gap-2">
-                    <button onClick={handleSendInvite} className="btn-primary flex-1">
-                      <Share2 className="h-4 w-4" />
-                      Отправить приглашение
-                    </button>
-                    <button onClick={handleCopyInvite} className="btn-secondary">
-                      <Copy className="h-4 w-4" />
-                      Скопировать
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {poems.length > 0 && (
-                <div className="space-y-2">
-                  <p className="font-ui text-xs font-medium text-stone-500">Сборник работ выпуска ({poems.length})</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button onClick={handleSendAnthology} className="btn-primary">
-                      <Send className="h-4 w-4" />
-                      Отправить сборник
-                    </button>
-                    <button onClick={handleCopyAnthology} className="btn-secondary">
-                      <Copy className="h-4 w-4" />
-                      Скопировать
-                    </button>
-                    <button onClick={handleDownloadAnthology} className="btn-secondary">
-                      <Download className="h-4 w-4" />
-                      Скачать .txt
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {phase === 'results' && poems.length > 0 && (
-                <div className="space-y-2">
-                  <p className="font-ui text-xs font-medium text-stone-500">Публикация итогов</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button onClick={handlePostResultsWall} className="btn-primary">
-                      <Share2 className="h-4 w-4" />
                       Опубликовать победителей на стене
                     </button>
                     <button onClick={handleCopyResultsList} className="btn-secondary">
@@ -1091,7 +825,6 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 ))}
               </div>
             )}
-
             {loading ? (
               <p className="font-ui text-center text-xs text-stone-400">Загрузка…</p>
             ) : (
@@ -1211,6 +944,48 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
               maxLength={1500}
               className="input resize-y text-xs"
             />
+
+            <input
+              ref={supportFileRef}
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const compressed = await compressImageFile(file, 900, 0.8);
+                  setSupportImage(compressed);
+                } catch {
+                  onError('Не удалось прикрепить скриншот');
+                } finally {
+                  if (supportFileRef.current) supportFileRef.current.value = '';
+                }
+              }}
+              className="hidden"
+            />
+            {!supportImage ? (
+              <button
+                type="button"
+                onClick={() => supportFileRef.current?.click()}
+                className="btn-secondary w-full justify-center text-xs"
+              >
+                <ImagePlus className="h-4 w-4 text-emerald-700" />
+                Прикрепить скриншот (необязательно)
+              </button>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-2.5">
+                <img src={supportImage} alt="Скриншот" className="mx-auto max-h-48 rounded-lg object-contain" />
+                <button
+                  type="button"
+                  onClick={() => setSupportImage('')}
+                  className="btn-danger w-full justify-center py-1 text-xs"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Убрать скриншот
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
               disabled={sendingTicket || !supportMessage.trim()}
@@ -1218,9 +993,10 @@ export function AdminPanel({ user, groupId, currentGame, phase, poems, onRefresh
                 if (!supportMessage.trim() || sendingTicket) return;
                 setSendingTicket(true);
                 try {
-                  await submitSupportTicket(user.vk_id, groupId, supportSubject, supportMessage);
+                  await submitSupportTicket(user.vk_id, groupId, supportSubject, supportMessage, supportImage);
                   setSupportSubject('');
                   setSupportMessage('');
+                  setSupportImage('');
                   onSuccess('Обращение отправлено в техподдержку платформы');
                 } catch (err) {
                   onError(err instanceof Error ? err.message : 'Не удалось отправить обращение');
