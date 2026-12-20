@@ -23,12 +23,12 @@ const PLANS = [
     name: 'Старт (Пробный)',
     monthPrice: 0,
     yearPrice: 0,
-    description: '1 полноценный выпуск для знакомства (1 раз на аккаунт)',
+    description: '3 полноценных выпуска по опциям «Фестиваля» бесплатно',
     features: [
-      '1 бесплатный конкурс (до 10 участников)',
-      'Анонимное голосование и призовые рамки',
-      'Доступны «Мой сборник» и «Архив»',
-      'Настройка сроков приёма и голосования',
+      '3 бесплатных конкурса со всеми функциями «Фестиваля»',
+      'Бонус: +1 выпуск в подарок, если наберёте от 15 участников',
+      'Именные дипломы, «Мой сборник» и «Архив» включены',
+      'Гибкая настройка сроков приёма и голосования',
     ],
     accent: 'border-stone-200 bg-white',
   },
@@ -55,8 +55,8 @@ const PLANS = [
     description: 'Полный безлимит и гибкие настройки',
     features: [
       'Безлимит конкурсов и участников',
-      'Открыты «Мой сборник» и «Архив»',
-      'Настройка сроков приёма и голосования',
+      'Открыты «Мой сборник» (PDF) и «Архив»',
+      'Именные дипломы для всех участников и призёров',
       'Выбор лимита работ на автора (1, 2, 3 или 5)',
     ],
     accent: 'border-amber-400 bg-gradient-to-b from-amber-50 to-white ring-1 ring-amber-200',
@@ -87,14 +87,18 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
   const statusLine = (() => {
     if (!subscription) return 'Загрузка…';
     if (subscription.is_paid_active) {
+      const expYear = subscription.expires_at ? new Date(subscription.expires_at).getFullYear() : 0;
+      if (subscription.plan === 'premium' && (!subscription.expires_at || expYear >= 2090)) {
+        return 'Тариф «Фестиваль VIP» — активен без ограничений';
+      }
       const planName = subscription.plan === 'premium' ? 'Фестиваль' : 'Клубный';
       return `Тариф «${planName}» — активен до ${subscription.expires_at ? formatDate(subscription.expires_at) : '—'}`;
     }
-    if (subscription.can_create_game) return 'Пробный период: доступен 1 бесплатный конкурс (до 10 чел.)';
-    if (subscription.trial_used) return 'Бесплатный пробный выпуск уже использован — оформите подписку';
-    return 'Пробный период использован — оформите подписку, чтобы создавать новые выпуски';
+    if (subscription.can_create_game) {
+      return `Пробный период: доступно 3 выпуска «Фестиваля» (создано: ${subscription.games_created})`;
+    }
+    return 'Пробный период завершён — оформите подписку, чтобы создавать новые выпуски';
   })();
-
   const selectedPlanObj = PLANS.find((p) => p.key === checkoutPlan);
   const checkoutPrice = selectedPlanObj
     ? billing === 'year'
@@ -124,7 +128,12 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
     setBusy(true);
     try {
       const res = await applyPromocode(user.vk_id, groupId, promo.trim());
-      onSuccess(`Промокод принят: тариф «${res.plan === 'premium' ? 'Фестиваль' : 'Клубный'}» активирован до ${formatDate(res.expires_at)}`);
+      const expYear = new Date(res.expires_at).getFullYear();
+      const label =
+        res.plan === 'premium' && expYear >= 2090
+          ? 'Тариф «Фестиваль VIP» активирован!'
+          : `Тариф «${res.plan === 'premium' ? 'Фестиваль' : 'Клубный'}» активирован до ${formatDate(res.expires_at)}`;
+      onSuccess(`Промокод принят: ${label}`);
       setPromo('');
       setCheckoutPlan(null);
       onRefresh();
@@ -148,6 +157,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
       setBusy(false);
     }
   };
+
   return (
     <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
       <button
@@ -158,7 +168,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
         <div className="min-w-0">
           <h3 className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
             <Crown className="h-4 w-4 shrink-0 text-amber-600" />
-            Тариф и подписка сообщества
+            <span>Тариф и подписка сообщества</span>
           </h3>
           <p className="font-ui mt-0.5 truncate text-xs text-stone-500">{statusLine}</p>
         </div>
@@ -174,7 +184,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="font-ui inline-flex items-center gap-1.5 rounded-full bg-stone-50 px-3 py-1 text-xs font-medium text-stone-600">
               <CalendarClock className="h-3.5 w-3.5 text-stone-400" />
-              {statusLine}
+              <span>{statusLine}</span>
             </p>
 
             <div className="font-ui inline-flex rounded-xl bg-stone-100 p-1 text-xs">
@@ -224,7 +234,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
                   {active && (
                     <span className="font-ui absolute -top-2.5 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-300">
                       <BadgeCheck className="h-3 w-3" />
-                      Активен
+                      <span>Активен</span>
                     </span>
                   )}
                   <p className="font-ui text-sm font-semibold text-stone-900">{plan.name}</p>
@@ -242,18 +252,19 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
                     {plan.features.map((f) => (
                       <li key={f} className="font-ui flex items-start gap-1.5 text-xs leading-relaxed text-stone-700">
                         <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
-                        {f}
+                        <span>{f}</span>
                       </li>
                     ))}
                   </ul>
                   {plan.key !== 'free_trial' && (
                     <button
+                      type="button"
                       onClick={() => setCheckoutPlan(plan.key)}
                       disabled={active}
                       className={`btn-primary mt-3 w-full text-xs ${active ? 'opacity-50' : ''}`}
                     >
                       <CreditCard className="h-3.5 w-3.5" />
-                      {active ? 'Активен' : 'Оформить'}
+                      <span>{active ? 'Активен' : 'Оформить'}</span>
                     </button>
                   )}
                 </div>
@@ -273,9 +284,9 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
                 placeholder="Например, TALENT30"
                 className="input flex-1 bg-white text-sm"
               />
-              <button onClick={handlePromo} disabled={!promo.trim() || busy} className="btn-secondary shrink-0 px-3 text-xs">
+              <button type="button" onClick={() => void handlePromo()} disabled={!promo.trim() || busy} className="btn-secondary shrink-0 px-3 text-xs">
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ticket className="h-3.5 w-3.5" />}
-                Применить
+                <span>Применить</span>
               </button>
             </div>
           </div>
@@ -284,11 +295,11 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
             <div className="mt-3 rounded-xl bg-sky-50 px-4 py-3">
               <p className="font-ui mb-2 flex items-center gap-1.5 text-xs font-medium text-sky-900">
                 <Gift className="h-3.5 w-3.5" />
-                Тестовый режим (группа 0)
+                <span>Тестовый режим (группа 0)</span>
               </p>
-              <button onClick={handleTestActivate} disabled={busy} className="btn-secondary text-xs">
+              <button type="button" onClick={() => void handleTestActivate()} disabled={busy} className="btn-secondary text-xs">
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PartyPopper className="h-3.5 w-3.5" />}
-                Активировать тестовую подписку на 30 дней
+                <span>Активировать тестовую подписку на 30 дней</span>
               </button>
             </div>
           )}
@@ -304,41 +315,3 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
                 <p className="font-ui text-xs text-stone-500">
                   Тариф «{selectedPlanObj.name}» ({billing === 'year' ? '1 год со скидкой 20%' : '1 месяц'}) — {checkoutPrice.toLocaleString('ru-RU')} ₽
                 </p>
-              </div>
-              <button onClick={() => setCheckoutPlan(null)} disabled={busy} className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100" aria-label="Закрыть">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mb-4">
-              <p className="font-ui mb-2 text-sm font-medium text-stone-700">Способ оплаты</p>
-              <div className="grid gap-2">
-                {(['vk_pay', 'card', 'sbp'] as PaymentMethod[]).map((m) => (
-                  <label
-                    key={m}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition ${
-                      payment === m ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                    }`}
-                  >
-                    <input type="radio" name="payment" checked={payment === m} onChange={() => setPayment(m)} className="h-4 w-4 accent-emerald-800" />
-                    {PAYMENT_LABELS[m]}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <button onClick={handleCheckout} disabled={busy} className="btn-primary w-full">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-              Оплатить {checkoutPrice.toLocaleString('ru-RU')} ₽
-            </button>
-            <p className="mt-3 text-center text-xs text-stone-400">
-              После подключения ЮKassa подписка будет активироваться автоматически сразу после оплаты.
-            </p>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export type { SubscriptionState };
