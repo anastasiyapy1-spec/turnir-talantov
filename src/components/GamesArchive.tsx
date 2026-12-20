@@ -6,18 +6,20 @@ import { deleteGame, listGamesArchive } from '@/lib/api';
 import { formatMsk, placeByPoemId } from '@/lib/phase';
 import { buildAnthologyText, buildResultsListText, buildResultsText } from '@/lib/texts';
 import { parseGameTheme } from '@/lib/themeImage';
+import { displayName } from '@/lib/types';
 import { sendText } from '@/lib/vk';
 import type { ArchiveGame, CurrentUser, PersonInfo } from '@/lib/types';
 
 interface Props {
   user: CurrentUser;
   groupId: number;
+  groupTitle?: string;
   isAdmin: boolean;
   onOpenAuthor: (author: PersonInfo) => void;
   onError: (message: string) => void;
 }
 
-export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: Props) {
+export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor, onError }: Props) {
   const [games, setGames] = useState<ArchiveGame[] | null>(null);
   const [openGameId, setOpenGameId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -214,7 +216,16 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                   </div>
                 )}
 
-                {hasPoems && <WinnersBlock poems={g.poems} onOpenAuthor={onOpenAuthor} />}
+                {hasPoems && (
+                  <WinnersBlock
+                    poems={g.poems}
+                    game={cleanGame}
+                    groupTitle={groupTitle}
+                    organizerName={isAdmin ? displayName(user) : undefined}
+                    onOpenAuthor={onOpenAuthor}
+                    onNotify={onError}
+                  />
+                )}
 
                 <div className="space-y-4 p-4">
                   {g.poems.map((poem) => (
@@ -230,16 +241,3 @@ export function GamesArchive({ user, groupId, isAdmin, onOpenAuthor, onError }: 
                       onError={onError}
                       onEdit={() => {}}
                       onOpenAuthor={onOpenAuthor}
-                      readOnly
-                      reviewsExpanded={false}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
