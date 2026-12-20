@@ -21,7 +21,7 @@ interface Props {
   onSuccess: (message: string) => void;
 }
 
-const MAX_POEMS_CHOICES =;
+const MAX_POEMS_CHOICES = [1, 2, 3, 5];
 
 export function AdminCreateGameSection({
   user,
