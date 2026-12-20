@@ -645,7 +645,7 @@ export function App() {
               </button>
             )}
             {isAdmin && (
-              <button
+                           <button
                 type="button"
                 onClick={() => {
                   setTab('manage');
@@ -889,3 +889,223 @@ export function App() {
           <div className="space-y-5">
             <section className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span className="font-ui text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                    {groupTitle ? `${groupTitle} · ` : ''}Выпуск №{cleanGame.number} · {terms.formatName}
+                    {cleanGame.is_kids_contest && ' · Детский конкурс'}
+                  </span>
+                  <h1 className="mt-1 text-2xl font-semibold leading-snug text-stone-900">«{cleanGame.theme}»</h1>
+                </div>
+                <span
+                  className={`font-ui rounded-full px-3 py-1 text-xs font-medium ${
+                    livePhase === 'submission'
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : livePhase === 'voting'
+                        ? 'bg-amber-50 text-amber-800'
+                        : 'bg-stone-100 text-stone-700'
+                  }`}
+                >
+                  {PHASE_LABELS[livePhase]}
+                </span>
+              </div>
+
+              {parsedGameTheme?.imageUrl && (
+                <div className="mt-3.5">
+                  <a
+                    href={parsedGameTheme.imageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
+                  >
+                    <img
+                      src={parsedGameTheme.imageUrl}
+                      alt={cleanGame.theme}
+                      className="mx-auto max-h-80 w-full object-contain"
+                    />
+                  </a>
+                </div>
+              )}
+
+              {livePhase === 'submission' && (
+                <div className="mt-4">
+                  <Countdown
+                    targetIso={cleanGame.submission_deadline}
+                    label="До конца приёма работ"
+                    sublabel={`Окончание: ${formatMsk(cleanGame.submission_deadline)}`}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+
+              {livePhase === 'voting' && (
+                <div className="mt-4">
+                  <Countdown
+                    targetIso={cleanGame.voting_deadline}
+                    label="До подведения итогов"
+                    sublabel={`Итоги: ${formatMsk(cleanGame.voting_deadline)}`}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+
+              {livePhase === 'results' && (
+                <p className="font-ui mt-3 text-xs text-stone-500">
+                  Итоги подведены {formatMsk(cleanGame.voting_deadline)} — имена авторов раскрыты.
+                </p>
+              )}
+
+              {livePhase !== 'results' && (
+                <div className="mt-4 border-t border-stone-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleInviteMainScreen()}
+                    className="btn-secondary w-full justify-center py-2 text-xs"
+                  >
+                    <Share2 className="h-3.5 w-3.5 text-emerald-700" />
+                    <span>Пригласить в конкурс</span>
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {cleanGame.is_kids_contest && livePhase !== 'results' && !inspectMode && (
+              <KidsSelectorBanner
+                vkId={user.vk_id}
+                groupId={groupId}
+                isAdmin={isAdmin}
+                isSubmissionPhase={livePhase === 'submission'}
+                allowParentSubmissions={cleanGame.allow_parent_submissions === true}
+                gameNumber={cleanGame.number}
+                myChildren={state.my_children ?? []}
+                onSelected={() => void refresh()}
+                onError={notifyError}
+                onSuccess={notifySuccess}
+              />
+            )}
+
+            {livePhase === 'submission' && !cleanGame.is_kids_contest && !inspectMode && !editingPoem && (
+              submitOpen ? (
+                <SubmitPoemForm
+                  vkId={user.vk_id}
+                  groupId={groupId}
+                  format={activeFormat}
+                  myCount={myPoems.length}
+                  maxPerAuthor={maxPerAuthor}
+                  allowDisableReviews={cleanGame.allow_disable_reviews}
+                  defaultReviewsDisabled={state.default_reviews_disabled}
+                  onSubmitted={() => {
+                    setSubmitOpen(false);
+                    notifySuccess(terms.submittedToast);
+                    void refresh();
+                  }}
+                  onError={notifyError}
+                  onCancelEdit={() => setSubmitOpen(false)}
+                />
+              ) : myPoems.length < maxPerAuthor ? (
+                <button
+                  type="button"
+                  onClick={() => setSubmitOpen(true)}
+                  className="btn-primary w-full justify-center py-3 text-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{terms.submitButton}</span>
+                </button>
+              ) : null
+            )}
+
+            {livePhase === 'submission' && editingPoem && !inspectMode && (
+              <SubmitPoemForm
+                vkId={user.vk_id}
+                groupId={groupId}
+                format={activeFormat}
+                myCount={myPoems.length}
+                maxPerAuthor={maxPerAuthor}
+                allowDisableReviews={cleanGame.allow_disable_reviews}
+                defaultReviewsDisabled={state.default_reviews_disabled}
+                editing={{
+                  poemId: editingPoem.id,
+                  title: editingPoem.title,
+                  body: editingPoem.body,
+                  reviewsDisabled: editingPoem.reviews_disabled,
+                }}
+                onSubmitted={() => {
+                  setEditingPoem(null);
+                  notifySuccess('Изменения сохранены');
+                  void refresh();
+                }}
+                onError={notifyError}
+                onCancelEdit={() => setEditingPoem(null)}
+              />
+            )}
+
+            {livePhase === 'results' && (
+              <WinnersBlock
+                poems={poemsList}
+                game={cleanGame}
+                groupTitle={groupTitle}
+                organizerName={resolvedOrganizerName}
+                effectivePlan={effectivePlan}
+                isAdmin={isAdmin}
+                isSuperAdmin={isSuperAdmin}
+                onOpenAuthor={setViewedAuthor}
+                onUpgradePlan={() => setTab('manage')}
+                onNotify={notifySuccess}
+              />
+            )}
+
+            {livePhase === 'voting' && (
+              <div className="font-ui flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+                <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
+              </div>
+            )}
+
+            <section className="space-y-4">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="font-ui text-sm font-semibold text-stone-700">
+                  {livePhase === 'results' ? 'Все работы (по голосам)' : 'Работы участников'}
+                </h2>
+                <span className="font-ui text-xs text-stone-500">
+                  {state.poems.length} {plural(state.poems.length, 'работа', 'работы', 'работ')}
+                </span>
+              </div>
+
+              {orderedPoems.length === 0 ? (
+                <EmptyState title={terms.emptyWorksTitle} description={terms.emptyWorksDescription} />
+              ) : (
+                orderedPoems.map((poem) => (
+                  <PoemCard
+                    key={poem.id}
+                    poem={poem}
+                    game={cleanGame}
+                    groupId={groupId}
+                    user={user}
+                    reviewBannedByMe={reviewBannedByMe}
+                    place={winnerPlaceByPoemId.get(poem.id)}
+                    onChanged={() => void refresh()}
+                    onError={notifyError}
+                    onSuccess={notifySuccess}
+                    onEdit={(p) => {
+                      setEditingPoem(p);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onOpenAuthor={setViewedAuthor}
+                    readOnly={inspectMode}
+                  />
+                ))
+              )}
+            </section>
+          </div>
+        )}
+
+        <footer className="pt-4 text-center">
+          <p className="font-ui text-[11px] leading-relaxed text-stone-400">
+            Разработчик и владелец платформы «Турнир талантов» не несёт ответственности за содержание работ и комментариев, размещаемых пользователями.
+          </p>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+export default App;
