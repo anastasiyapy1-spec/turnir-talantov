@@ -332,3 +332,56 @@ export function AuthorCollection({
                   </a>
                 )}
                 {parsedWork.title.trim() && (
+                  <p className="poem-text text-[15px] text-stone-800">{parsedWork.title}</p>
+                )}
+                {isSelf && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {parsedWork.imageUrl && (
+                      <a
+                        href={parsedWork.imageUrl}
+                        download={`${poem.title || `rabota-${poem.number}`}.jpg`}
+                        className="btn-secondary text-xs"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Скачать фото</span>
+                      </a>
+                    )}
+                    <button type="button" onClick={() => void sendPoem(poem)} className="btn-secondary text-xs">
+                      <Send className="h-3.5 w-3.5" />
+                      <span>Поделиться в ВК</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {reviews.length > 0 && (
+                <div className="border-t border-stone-100">
+                  <button
+                    type="button"
+                    onClick={() => setOpenReviews((prev) => ({ ...prev, [poem.id]: !reviewsOpen }))}
+                    className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
+                  >
+                    <span>Рецензии ({reviews.length})</span>
+                    {reviewsOpen ? (
+                      <ChevronUp className="h-4 w-4 text-stone-400" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-stone-400" />
+                    )}
+                  </button>
+                  {reviewsOpen && (
+                    <div className="space-y-2 bg-stone-50/60 px-5 pb-3">
+                      {reviews.map((review) => (
+                        <div key={review.id} className="rounded-xl bg-white px-3.5 py-2.5">
+                          <p className="text-sm leading-relaxed text-stone-700">{review.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+    </div>
+  );
+}
