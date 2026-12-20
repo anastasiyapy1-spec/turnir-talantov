@@ -1,0 +1,309 @@
+export interface DiplomaRenderParams {
+  communityName: string;
+  organizerName: string;
+  logoDataUrl?: string | null;
+  isKids: boolean;
+  romanPlace: string;
+  borderHex: string;
+  accentHex: string;
+  authorName: string;
+  workTitle: string;
+  gameNum: string;
+  gameTheme: string;
+  dateStr: string;
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number
+): number {
+  const words = text.split(' ');
+  let line = '';
+  let currY = y;
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + ' ';
+    const metrics = ctx.measureText(testLine);
+    if (metrics.width > maxWidth && n > 0) {
+      ctx.fillText(line.trim(), x, currY);
+      line = words[n] + ' ';
+      currY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  ctx.fillText(line.trim(), x, currY);
+  return currY + lineHeight;
+}
+
+function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  const stars = [
+    { x: 155, y: 165, r: 22, color: '#fbbf24' },
+    { x: W - 155, y: 165, r: 22, color: '#34d399' },
+    { x: 145, y: 690, r: 16, color: '#60a5fa' },
+    { x: W - 145, y: 690, r: 16, color: '#f472b6' },
+    { x: 165, y: 1220, r: 20, color: '#a78bfa' },
+    { x: W - 165, y: 1220, r: 20, color: '#fb923c' },
+  ];
+  for (const s of stars) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.fillStyle = s.color;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      ctx.lineTo(Math.cos(((18 + i * 72) * Math.PI) / 180) * s.r, -Math.sin(((18 + i * 72) * Math.PI) / 180) * s.r);
+      ctx.lineTo(Math.cos(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45), -Math.sin(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45));
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const clouds = [
+    { x: 210, y: 260, scale: 0.9 },
+    { x: W - 210, y: 260, scale: 0.9 },
+  ];
+  for (const c of clouds) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(c.scale, c.scale);
+    ctx.fillStyle = '#bae6fd';
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(-25, 10, 22, 0, Math.PI * 2);
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+    ctx.arc(28, 10, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(185, H - 360);
+  ctx.rotate((-32 * Math.PI) / 180);
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(-10, -45, 20, 75);
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  ctx.moveTo(-10, -45);
+  ctx.lineTo(0, -68);
+  ctx.lineTo(10, -45);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.moveTo(-4, -59);
+  ctx.lineTo(0, -68);
+  ctx.lineTo(4, -59);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f43f5e';
+  ctx.fillRect(-10, 30, 20, 12);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(W - 185, H - 360);
+  ctx.rotate((32 * Math.PI) / 180);
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(-6, -35, 12, 75);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(-8, -48, 16, 13);
+  ctx.fillStyle = '#ec4899';
+  ctx.beginPath();
+  ctx.moveTo(-8, -48);
+  ctx.quadraticCurveTo(-12, -68, 0, -76);
+  ctx.quadraticCurveTo(12, -68, 8, -48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(155, 960);
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = '#fef3c7';
+  ctx.strokeStyle = '#d97706';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 38, 28, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  const dots = [
+    { dx: -16, dy: -8, c: '#ef4444' },
+    { dx: 0, dy: -14, c: '#3b82f6' },
+    { dx: 16, dy: -6, c: '#10b981' },
+    { dx: 12, dy: 10, c: '#f59e0b' },
+  ];
+  for (const d of dots) {
+    ctx.fillStyle = d.c;
+    ctx.beginPath();
+    ctx.arc(d.dx, d.dy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, color: string) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((-10 * Math.PI) / 180);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 72, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 48, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('ТУРНИР', 0, -10);
+  ctx.fillText('ТАЛАНТОВ', 0, 10);
+  ctx.font = '14px sans-serif';
+  ctx.fillText('★ ★ ★', 0, 28);
+  ctx.restore();
+}
+
+function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise<string> {
+  const W = 1240;
+  const H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = params.isKids ? '#fffbeb' : '#fffdf9';
+  ctx.fillRect(0, 0, W, H);
+
+  if (params.isKids) {
+    drawKidsDecorations(ctx, W, H);
+  }
+
+  ctx.strokeStyle = params.borderHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(56, 56, W - 112, H - 112);
+
+  ctx.lineWidth = 3;
+  ctx.strokeRect(78, 78, W - 156, H - 156);
+
+  let topY = 165;
+  if (params.logoDataUrl) {
+    const logoImg = await loadImageSafe(params.logoDataUrl);
+    if (logoImg) {
+      const maxLogo = 110;
+      const scale = Math.min(maxLogo / logoImg.width, maxLogo / logoImg.height);
+      const lw = logoImg.width * scale;
+      const lh = logoImg.height * scale;
+      ctx.drawImage(logoImg, (W - lw) / 2, 115, lw, lh);
+      topY = 115 + lh + 48;
+    }
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#292524';
+  ctx.font = 'bold 34px Georgia, serif';
+  const afterOrgY = wrapCanvasText(ctx, params.communityName.toUpperCase(), W / 2, topY, W - 260, 44);
+
+  ctx.fillStyle = '#78716c';
+  ctx.font = '21px sans-serif';
+  ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
+
+  ctx.fillStyle = '#1c1917';
+  ctx.font = 'bold 94px Georgia, serif';
+  ctx.fillText('ДИПЛОМ', W / 2, 480);
+
+  ctx.fillStyle = '#57534e';
+  ctx.font = '600 27px sans-serif';
+  ctx.fillText(params.isKids ? 'ПОБЕДИТЕЛЯ ТВОРЧЕСКОГО КОНКУРСА' : 'ЛАУРЕАТА КОНКУРСА', W / 2, 535);
+
+  const badgeW = 360;
+  const badgeH = 74;
+  const badgeX = (W - badgeW) / 2;
+  const badgeY = 600;
+  ctx.fillStyle = params.accentHex;
+  ctx.beginPath();
+  ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 37);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = params.borderHex;
+  ctx.stroke();
+
+  ctx.fillStyle = params.borderHex;
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(params.romanPlace, W / 2, badgeY + 49);
+
+  ctx.fillStyle = '#57534e';
+  ctx.font = 'italic 30px Georgia, serif';
+  ctx.fillText('Награждается', W / 2, 780);
+
+  ctx.fillStyle = '#064e3b';
+  ctx.font = 'bold 58px Georgia, serif';
+  const afterAuthorY = wrapCanvasText(ctx, params.authorName, W / 2, 865, W - 240, 68);
+
+  ctx.strokeStyle = '#d6d3d1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(220, afterAuthorY - 42);
+  ctx.lineTo(W - 220, afterAuthorY - 42);
+  ctx.stroke();
+
+  ctx.fillStyle = '#44403c';
+  ctx.font = '31px Georgia, serif';
+  const descText = `за работу ${params.workTitle} в рамках конкурса ${params.gameNum}${params.gameTheme ? ` на тему ${params.gameTheme}` : ''}`;
+  wrapCanvasText(ctx, descText, W / 2, afterAuthorY + 45, W - 260, 48);
+
+  const footerY = H - 210;
+  ctx.strokeStyle = '#a8a29e';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(140, footerY);
+  ctx.lineTo(470, footerY);
+  ctx.moveTo(W - 470, footerY);
+  ctx.lineTo(W - 140, footerY);
+  ctx.stroke();
+
+  if (params.organizerName) {
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '24px Georgia, serif';
+    ctx.fillText(params.organizerName, 305, footerY - 16);
+  }
+
+  ctx.fillStyle = '#1c1917';
+  ctx.font = '25px Georgia, serif';
+  ctx.fillText(params.dateStr, W - 305, footerY - 16);
+
+  ctx.fillStyle = '#78716c';
+  ctx.font = '20px sans-serif';
+  ctx.fillText('Организатор конкурса', 305, footerY + 34);
+  ctx.fillText('Дата подведения итогов', W - 305, footerY + 34);
+
+  drawOfficialSeal(ctx, W / 2, footerY - 15, params.borderHex);
+
+  return canvas.toDataURL('image/png');
+}
