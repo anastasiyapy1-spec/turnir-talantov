@@ -1,17 +1,19 @@
-import { ArrowLeft, BookCopy, ChevronDown, ChevronUp, Download, Heart, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, BookCopy, ChevronDown, ChevronUp, Download, FileText, Heart, Loader2, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getAuthorCollection } from '@/lib/api';
+import { openAuthorCollectionPdf } from '@/lib/collectionPdf';
 import { placeByPoemId } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
 import { buildPersonalCollectionText } from '@/lib/texts';
 import { parseGameTheme } from '@/lib/themeImage';
-import { copyTextSafe } from '@/lib/vk';
 import type { CollectionGame, ContestFormat, PersonInfo, Poem } from '@/lib/types';
 import { displayName, plural } from '@/lib/types';
+import { sendText } from '@/lib/vk';
 
 interface Props {
   viewerVkId: string;
   groupId: number;
+  groupTitle?: string;
   format: ContestFormat;
   author: PersonInfo;
   currentGame: { number: number; theme: string } | null;
@@ -51,11 +53,23 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function AuthorCollection({ viewerVkId, groupId, format, author, currentGame, currentPoems, isSelf, onBack, onError, onSuccess }: Props) {
+export function AuthorCollection({
+  viewerVkId,
+  groupId,
+  groupTitle,
+  format,
+  author,
+  currentGame,
+  currentPoems,
+  isSelf,
+  onBack,
+  onError,
+  onSuccess,
+}: Props) {
   const terms = termsFor(format);
   const [games, setGames] = useState<CollectionGame[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [copying, setCopying] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [openReviews, setOpenReviews] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -106,10 +120,8 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
   const totalPoems = entries.length;
   const prizeCount = finishedEntries.filter((e) => placeMaps.get(e.game.number)?.has(e.poem.id)).length;
   const totalVotes = finishedEntries.reduce((sum, e) => sum + e.poem.likes_count, 0);
-  const hasImages = entries.some((e) => Boolean(parseGameTheme(e.poem.body).imageUrl));
-
-  const copyAll = async () => {
-    setCopying(true);
+  const shareAll = async () => {
+    setSharing(true);
     try {
       const text = buildPersonalCollectionText(
         displayName(author),
@@ -124,14 +136,19 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
             poem: { ...e.poem, body: workDescription },
           };
         }),
-        format
+        format,
+        { communityName: groupTitle, groupId }
       );
-      await copyTextSafe(text);
-      if (onSuccess) onSuccess('Текстовый список сборника скопирован в буфер обмена');
+      const baseApp = ['https://vk.ru', 'app54945253'].join('/');
+      const link = groupId > 0 ? `${baseApp}#group=${groupId}` : baseApp;
+      const res = await sendText(text, { link });
+      if (res === 'copied' && onSuccess) {
+        onSuccess('Сборник готов к отправке и скопирован в буфер обмена');
+      }
     } catch {
-      onError('Не удалось скопировать в буфер обмена');
+      onError('Не удалось подготовить отправку сборника');
     } finally {
-      setCopying(false);
+      setSharing(false);
     }
   };
 
@@ -148,19 +165,11 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
         const textTag = parsedWork.title.trim()
           ? `<p style="white-space:pre-wrap;line-height:1.6;color:#292524;">${escapeHtml(parsedWork.title)}</p>`
           : '';
-        return `
-          <div style="background:#fff;border:1px solid #e7e5e4;border-radius:16px;padding:20px;margin-bottom:18px;">
-            <div style="font-size:13px;color:#065f46;font-weight:600;">
-              Выпуск №${game.number} — «${escapeHtml(parsedGame.title)}» ${place ? `· ${medalForPlace(place)} ${place} место` : ''}
-            </div>
-            ${poem.title ? `<h2 style="margin:8px 0;font-size:20px;color:#1c1917;">${escapeHtml(poem.title)}</h2>` : ''}
-            ${imgTag}
-            ${textTag}
-          </div>`;
+        return `<div style="background:#fff;border:1px solid #e7e5e4;border-radius:16px;padding:20px;margin-bottom:18px;"><div style="font-size:13px;color:#065f46;font-weight:600;">Выпуск №${game.number} — «${escapeHtml(parsedGame.title)}» ${place ? `· ${medalForPlace(place)} ${place} место` : ''}</div>${poem.title ? `<h2 style="margin:8px 0;font-size:20px;color:#1c1917;">${escapeHtml(poem.title)}</h2>` : ''}${imgTag}${textTag}</div>`;
       })
       .join('');
 
-    const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Сборник — ${authorTitle}</title></head><body style="font-family:sans-serif;background:#fafaf9;color:#1c1917;max-width:720px;margin:24px auto;padding:0 16px;"><h1>Творческий сборник: ${authorTitle}</h1><p style="color:#57534e;">Работ: ${totalPoems} · Призовых мест: ${prizeCount} · Голосов: ${totalVotes}</p>${cardsHtml}</body></html>`;
+    const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Сборник — ${authorTitle}</title></head><body style="font-family:Georgia,serif;background:#fffdf9;color:#1c1917;max-width:720px;margin:24px auto;padding:20px;border:3px double #b45309;border-radius:16px;"><h1>Творческий сборник: ${authorTitle}</h1><p style="color:#57534e;">Работ: ${totalPoems} · Призовых мест: ${prizeCount} · Голосов: ${totalVotes}</p>${cardsHtml}</body></html>`;
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -168,7 +177,27 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
     a.download = `sbornik-${author.vk_id}.html`;
     a.click();
     URL.revokeObjectURL(url);
-    if (onSuccess) onSuccess('Сборник со всеми картинками сохранён в файл (.html)');
+    if (onSuccess) onSuccess('Сборник сохранён в файл (.html) — откройте его в браузере и нажмите «Печать → Сохранить как PDF»');
+  };
+
+  const handleExportPdf = () => {
+    const opened = openAuthorCollectionPdf({
+      authorName: displayName(author),
+      communityName: groupTitle,
+      totalPoems,
+      prizeCount,
+      totalVotes,
+      entries: entries.map(({ game, poem }) => ({
+        gameNumber: game.number,
+        gameTheme: game.theme,
+        finished: game.finished,
+        place: game.finished ? placeMaps.get(game.number)?.get(poem.id) : undefined,
+        poem,
+      })),
+    });
+    if (!opened) {
+      downloadHtmlAlbum();
+    }
   };
 
   const sendPoem = async (poem: Poem) => {
@@ -176,19 +205,31 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
     const workText = parsedBody.imageUrl
       ? `[Графическая работа]${parsedBody.title.trim() ? ` — ${parsedBody.title.trim()}` : ''}`
       : parsedBody.title;
-    const text = [poem.title || `${terms.itemNumberLabel}${poem.number}`, '', workText].filter(Boolean).join('\n');
+    const baseApp = ['https://vk.ru', 'app54945253'].join('/');
+    const link = groupId > 0 ? `${baseApp}#group=${groupId}` : baseApp;
+    const text = [
+      poem.title || `${terms.itemNumberLabel}${poem.number}`,
+      '',
+      workText,
+      '',
+      `👉 Перейти в конкурс: ${link}`,
+      `✨ Создать свой конкурс: ${baseApp}`,
+    ]
+      .filter((line) => line !== undefined)
+      .join('\n');
     try {
-      await copyTextSafe(text);
-      if (onSuccess) onSuccess('Описание работы скопировано в буфер обмена');
+      const res = await sendText(text, { link });
+      if (res === 'copied' && onSuccess) onSuccess('Работа готова к отправке и скопирована в буфер обмена');
     } catch {
-      onError('Не удалось скопировать работу');
+      onError('Не удалось подготовить отправку работы');
     }
   };
+
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="btn-secondary">
+      <button type="button" onClick={onBack} className="btn-secondary">
         <ArrowLeft className="h-4 w-4" />
-        Назад
+        <span>Назад</span>
       </button>
 
       <section className="card p-5">
@@ -212,15 +253,13 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
         </p>
         {isSelf && totalPoems > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {hasImages && (
-              <button type="button" onClick={downloadHtmlAlbum} className="btn-primary flex-1 text-xs">
-                <Download className="h-4 w-4" />
-                Скачать альбом с картинками
-              </button>
-            )}
-            <button onClick={copyAll} disabled={copying} className="btn-secondary flex-1 text-xs">
-              {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookCopy className="h-4 w-4" />}
-              Скопировать текст
+            <button type="button" onClick={handleExportPdf} className="btn-primary flex-1 text-xs">
+              <FileText className="h-4 w-4" />
+              <span>Красивый сборник (PDF)</span>
+            </button>
+            <button type="button" onClick={() => void shareAll()} disabled={sharing} className="btn-secondary flex-1 text-xs">
+              {sharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookCopy className="h-4 w-4" />}
+              <span>Отправить сборник</span>
             </button>
           </div>
         )}
@@ -270,7 +309,7 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
                   {game.finished && poem.likes_count > 0 && (
                     <span className="font-ui inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
                       <Heart className="h-3 w-3 fill-current" />
-                      {poem.likes_count} {plural(poem.likes_count, 'голос', 'голоса', 'голосов')}
+                      <span>{poem.likes_count} {plural(poem.likes_count, 'голос', 'голоса', 'голосов')}</span>
                     </span>
                   )}
                 </div>
@@ -293,51 +332,3 @@ export function AuthorCollection({ viewerVkId, groupId, format, author, currentG
                   </a>
                 )}
                 {parsedWork.title.trim() && (
-                  <p className="poem-text text-[15px] text-stone-800">{parsedWork.title}</p>
-                )}
-                {isSelf && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {parsedWork.imageUrl && (
-                      <a
-                        href={parsedWork.imageUrl}
-                        download={`${poem.title || `rabota-${poem.number}`}.jpg`}
-                        className="btn-secondary text-xs"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Скачать фото
-                      </a>
-                    )}
-                    <button onClick={() => sendPoem(poem)} className="btn-secondary text-xs">
-                      <Send className="h-3.5 w-3.5" />
-                      Скопировать описание
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {reviews.length > 0 && (
-                <div className="border-t border-stone-100">
-                  <button
-                    onClick={() => setOpenReviews((prev) => ({ ...prev, [poem.id]: !reviewsOpen }))}
-                    className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
-                  >
-                    <span>Рецензии ({reviews.length})</span>
-                    {reviewsOpen ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
-                  </button>
-                  {reviewsOpen && (
-                    <div className="space-y-2 bg-stone-50/60 px-5 pb-3">
-                      {reviews.map((review) => (
-                        <div key={review.id} className="rounded-xl bg-white px-3.5 py-2.5">
-                          <p className="text-sm leading-relaxed text-stone-700">{review.body}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </article>
-          );
-        })}
-    </div>
-  );
-}
