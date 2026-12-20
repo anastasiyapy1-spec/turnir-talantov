@@ -323,3 +323,161 @@ export function SuperAdminPanel({ vkId, onInspectGroup, onError, onSuccess }: Pr
                           <span className="font-ui text-sm font-semibold text-stone-900">{title}</span>
                         )}
                         <span className="text-stone-500">
+                          {termsFor(c.format).formatName} · {c.access_mode === 'open' ? 'открытый' : 'закрытый'}
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-medium ${
+                        c.effective_plan === 'premium'
+                          ? 'bg-amber-100 text-amber-900'
+                          : c.effective_plan === 'club'
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : 'bg-stone-100 text-stone-600'
+                      }`}
+                    >
+                      {planLabel(c.effective_plan, c.expires_at)}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-stone-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      <span>
+                        {c.approved_members} уч. {c.pending_members > 0 ? `(+${c.pending_members} ждут)` : ''}
+                      </span>
+                    </span>
+                    <span>Выпусков: {c.games_created}</span>
+                    {c.chief_admin && (
+                      <span>
+                        Админ:{' '}
+                        <a
+                          href={`${VK_PROFILE_BASE}${c.chief_admin.vk_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-emerald-800 hover:underline"
+                        >
+                          {c.chief_admin.first_name} {c.chief_admin.last_name}
+                        </a>
+                      </span>
+                    )}
+                  </div>
+
+                  {c.last_game && (
+                    <p className="mt-1.5 rounded-lg bg-stone-50 px-2.5 py-1.5 text-stone-600">
+                      Выпуск №{c.last_game.number}: «{c.last_game.theme}» · {PHASE_LABELS[c.last_game.phase]} · работ: {c.last_game.poems_count}
+                    </p>
+                  )}
+
+                  {c.vk_group_id > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {onInspectGroup && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectGroup(c.vk_group_id)}
+                          className="btn-primary px-2.5 py-1 text-xs"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>Войти (просмотр)</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void run(() => superAdminGrantPlan(vkId, c.vk_group_id, 'premium', 30), '+30 дней Фестиваль')}
+                        disabled={busy}
+                        className="btn-secondary px-2.5 py-1 text-xs"
+                      >
+                        +30 дн. Фестиваль
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void run(() => superAdminGrantPlan(vkId, c.vk_group_id, 'premium', 36500), 'Фестиваль VIP активирован')}
+                        disabled={busy}
+                        className="btn-secondary px-2.5 py-1 text-xs"
+                      >
+                        Фестиваль VIP
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            confirm(
+                              `Удалить площадку «${title}» (${c.vk_group_id}) и все его выпуски, работы и участников с платформы навсегда?`
+                            )
+                          ) {
+                            void run(
+                              () => superAdminDeleteCommunity(vkId, c.vk_group_id),
+                              `Площадка ${c.vk_group_id} удалена`
+                            );
+                          }
+                        }}
+                        disabled={busy}
+                        className="btn-danger px-2.5 py-1 text-xs"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Удалить</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('errors')}
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+        >
+          <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+            <AlertTriangle className="h-4 w-4 text-red-600" />
+            <span>Журнал сбоев ({data.errors.length})</span>
+          </span>
+          {openSection === 'errors' ? (
+            <ChevronUp className="h-4 w-4 text-stone-400" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-stone-400" />
+          )}
+        </button>
+
+        {openSection === 'errors' && (
+          <div className="border-t border-stone-100 p-5">
+            {data.errors.length > 0 && (
+              <div className="mb-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void run(() => clearAppErrors(vkId), 'Журнал очищен')}
+                  disabled={busy}
+                  className="btn-secondary px-3 py-1 text-xs"
+                >
+                  Очистить журнал
+                </button>
+              </div>
+            )}
+            {data.errors.length === 0 ? (
+              <p className="font-ui text-xs text-stone-400">Ошибок не зафиксировано.</p>
+            ) : (
+              <div className="space-y-2">
+                {data.errors.map((err) => (
+                  <div key={err.id} className="rounded-xl border border-red-100 bg-red-50/40 p-3 text-xs">
+                    <div className="flex justify-between text-stone-400">
+                      <span>{err.context}</span>
+                      <span>{formatMsk(err.created_at)}</span>
+                    </div>
+                    <p className="mt-1 font-medium text-red-900">{err.message}</p>
+                    <p className="mt-0.5 text-stone-500">
+                      Площадка: {err.vk_group_id ?? '—'} · Пользователь: {err.vk_id ?? '—'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
