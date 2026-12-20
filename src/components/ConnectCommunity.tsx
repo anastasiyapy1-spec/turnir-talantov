@@ -1,6 +1,6 @@
-import bridge from '@vkontakte/vk-bridge';
 import {
   ArrowRight,
+  BookOpen,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -8,31 +8,36 @@ import {
   Clock,
   ExternalLink,
   Feather,
+  FileText,
   FlaskConical,
-  HelpCircle,
   ListFilter,
   Loader2,
   LogIn,
   PlusCircle,
+  Shield,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Trash2,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '../lib/api';
-import { formatMsk, phaseOfGame } from '../lib/phase';
-import { termsFor } from '../lib/terms';
-import { parseGameTheme } from '../lib/themeImage';
-import { addAppToCommunity, fetchGroupsInfoByIds, fetchMyAdminGroups, type VkAdminGroup } from '../lib/vk';
+import { RoleGuidesModal } from '@/components/RoleGuidesModal';
+import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '@/lib/api';
+import { formatMsk, phaseOfGame } from '@/lib/phase';
+import { termsFor } from '@/lib/terms';
+import { parseGameTheme } from '@/lib/themeImage';
+import { addAppToCommunity, fetchGroupsInfoByIds, fetchMyAdminGroups, type VkAdminGroup } from '@/lib/vk';
 
 const SAVED_GROUPS_KEY = 'turnir_connected_groups_v1';
 const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 const APP_ID_SELF = 54945253;
 const CREATE_GROUP_URL = ['https://vk.com', 'groups?w=groups_create'].join('/');
 const VK_PROFILE_BASE = ['https://vk.com', 'id'].join('/');
+
+// Вставьте сюда ваши ссылки на документы в сообществе ВК:
+const PRIVACY_URL = ['https://vk.com', 'club229628191'].join('/');
+const TERMS_URL = ['https://vk.com', 'club229628191'].join('/');
 
 export function loadSavedGroups(): number[] {
   try {
@@ -94,6 +99,7 @@ function parseGroupIdInput(raw: string): number {
   }
   return 0;
 }
+
 function describeGameStatus(lastGame: CommunityCatalogItem['last_game']): { label: string; tone: 'green' | 'amber' | 'stone' } {
   if (!lastGame) {
     return { label: 'Ожидает старта выпуска', tone: 'stone' };
@@ -130,7 +136,6 @@ interface Props {
   onOpenOnboarding?: () => void;
   onError: (message: string) => void;
 }
-
 export function ConnectCommunity({
   vkId,
   isSuperAdmin,
@@ -138,7 +143,6 @@ export function ConnectCommunity({
   onOpenExisting,
   onOpenTestStand,
   onOpenPlatform,
-  onOpenOnboarding,
   onError,
 }: Props) {
   const [connecting, setConnecting] = useState(false);
@@ -154,6 +158,10 @@ export function ConnectCommunity({
   const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
   const [joinRef, setJoinRef] = useState('');
   const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>(null);
+  const [guideRole, setGuideRole] = useState<'participant' | 'organizer' | null>(null);
+
+  const [showCustomClubForm, setShowCustomClubForm] = useState(false);
+  const [customClubTitle, setCustomClubTitle] = useState('');
 
   const toggleRole = (role: 'participant' | 'organizer') => {
     setOpenRole((prev) => (prev === role ? null : role));
@@ -169,7 +177,7 @@ export function ConnectCommunity({
       setMyItems(mine);
       setPublicItems(pub);
 
-      const allIds = [...mine.map((x) => x.vk_group_id), ...pub.map((x) => x.vk_group_id)];
+      const allIds = [...mine.map((x) => x.vk_group_id), ...pub.map((x) => x.vk_group_id)].filter((id) => id < 800000000);
       if (allIds.length > 0) {
         const fetched = await fetchGroupsInfoByIds(allIds);
         if (Object.keys(fetched).length > 0) {
@@ -209,6 +217,24 @@ export function ConnectCommunity({
     }
   };
 
+  const handleCreateCustomClub = async () => {
+    const cleanTitle = customClubTitle.trim();
+    if (!cleanTitle || connecting) return;
+    setConnecting(true);
+    try {
+      const virtualId = Math.floor(800000000 + Math.random() * 190000000);
+      rememberConnectedGroup(virtualId, cleanTitle);
+      setSavedNames(loadSavedNames());
+      setCustomClubTitle('');
+      setShowCustomClubForm(false);
+      await onConnected(virtualId);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось создать клуб');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
   const handleLoadMyGroups = async () => {
     if (loadingMyGroups) return;
     setLoadingMyGroups(true);
@@ -220,7 +246,7 @@ export function ConnectCommunity({
       }
       setSavedNames(loadSavedNames());
       if (groups.length === 0) {
-        onError('У вас пока нет сообществ, где вы администратор. Создайте группу по кнопке ниже.');
+        onError('У вас пока нет сообществ ВК, где вы администратор. Вы можете создать клуб/класс без группы ВК.');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -261,7 +287,7 @@ export function ConnectCommunity({
   const handleJoinByLink = async () => {
     const gid = parseGroupIdInput(joinRef);
     if (gid <= 0) {
-      onError('Вставьте ссылку-приглашение в конкурс или ID сообщества (например, 123456789)');
+      onError('Вставьте ссылку-приглашение в конкурс или ID площадки');
       return;
     }
     setJoinRef('');
@@ -273,7 +299,11 @@ export function ConnectCommunity({
     options: { asAdmin: boolean; showLeave?: boolean; actionLabel: string }
   ) => {
     const meta = groupMeta[item.vk_group_id];
-    const title = meta?.name || savedNames[item.vk_group_id] || `Сообщество club${item.vk_group_id}`;
+    const isVirtual = item.vk_group_id >= 800000000;
+    const title =
+      meta?.name ||
+      savedNames[item.vk_group_id] ||
+      (isVirtual ? `Клуб / группа №${item.vk_group_id}` : `Сообщество club${item.vk_group_id}`);
     const terms = termsFor(item.format);
     const parsedTheme = item.last_game ? parseGameTheme(item.last_game.theme).title : null;
     const statusInfo = describeGameStatus(item.last_game);
@@ -294,7 +324,9 @@ export function ConnectCommunity({
             )}
             <div className="min-w-0">
               <p className="font-ui truncate text-sm font-semibold text-stone-900">{title}</p>
-              <p className="font-ui text-[11px] text-stone-500">Формат: {terms.formatLabel}</p>
+              <p className="font-ui text-[11px] text-stone-500">
+                {isVirtual ? 'Клуб без группы ВК' : 'Сообщество ВК'} · {terms.formatLabel}
+              </p>
             </div>
           </div>
 
@@ -304,7 +336,6 @@ export function ConnectCommunity({
               onClick={() => void handleLeaveContest(item.vk_group_id)}
               disabled={leavingId === item.vk_group_id}
               title="Выйти из списка конкурса (работы сохранятся)"
-              aria-label="Выйти из списка конкурса"
               className="rounded-lg p-1.5 text-stone-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
             >
               {leavingId === item.vk_group_id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
@@ -329,7 +360,7 @@ export function ConnectCommunity({
             }`}
           >
             <Clock className="h-3.5 w-3.5 shrink-0" />
-            {statusInfo.label}
+            <span>{statusInfo.label}</span>
           </p>
 
           {orgName && item.organizer && (
@@ -357,272 +388,14 @@ export function ConnectCommunity({
           {openingId === item.vk_group_id ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <>
+            <span className="inline-flex items-center gap-1.5">
               <span>{options.actionLabel}</span>
               <ArrowRight className="h-3.5 w-3.5" />
-            </>
+            </span>
           )}
         </button>
       </div>
     );
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {onOpenOnboarding && (
-          <button
-            type="button"
-            onClick={onOpenOnboarding}
-            className="btn-secondary flex-1 justify-center text-xs"
-          >
-            <HelpCircle className="h-3.5 w-3.5 text-emerald-700" />
-            Как всё устроено
-          </button>
-        )}
-      </div>
-
-      <div className="card overflow-hidden border-emerald-200">
-        <button
-          type="button"
-          onClick={() => toggleRole('participant')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
-        >
-          <span className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
-              <Users className="h-5 w-5" />
-            </span>
-            <span>
-              <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-                Для участников
-                {participantItems.length > 0 && (
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
-                    {participantItems.length}
-                  </span>
-                )}
-              </span>
-              <span className="font-ui block text-xs text-stone-500">Мои конкурсы, открытые конкурсы и вход по приглашению</span>
-            </span>
-          </span>
-          {openRole === 'participant' ? (
-            <ChevronUp className="h-5 w-5 shrink-0 text-stone-400" />
-          ) : (
-            <ChevronDown className="h-5 w-5 shrink-0 text-stone-400" />
-          )}
-        </button>
-
-        {openRole === 'participant' && (
-          <div className="space-y-4 border-t border-stone-100 p-5">
-            {loadingCatalog ? (
-              <p className="font-ui text-center text-xs text-stone-400">Загружаем конкурсы…</p>
-            ) : (
-              <>
-                {participantItems.length > 0 && (
-                  <div className="space-y-2.5">
-                    <p className="font-ui text-xs font-semibold uppercase tracking-wide text-emerald-900">
-                      Мои конкурсы ({participantItems.length})
-                    </p>
-                    {participantItems.map((item) =>
-                      renderContestCard(item, {
-                        asAdmin: false,
-                        showLeave: true,
-                        actionLabel: item.status === 'pending' ? 'Проверить заявку' : 'Перейти в конкурс',
-                      })
-                    )}
-                  </div>
-                )}
-
-                {publicItems.length > 0 && (
-                  <div className="space-y-2.5">
-                    <p className="font-ui flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-                      <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                      Открытые конкурсы ({publicItems.length})
-                    </p>
-                    {publicItems.map((item) =>
-                      renderContestCard(item, {
-                        asAdmin: false,
-                        showLeave: false,
-                        actionLabel: 'Присоединиться к конкурсу',
-                      })
-                    )}
-                  </div>
-                )}
-
-                {participantItems.length === 0 && publicItems.length === 0 && (
-                  <p className="font-ui rounded-xl bg-stone-50 p-3 text-center text-xs text-stone-500">
-                    У вас пока нет активных конкурсов. Перейдите по кнопке из приглашения организатора или вставьте ссылку ниже.
-                  </p>
-                )}
-              </>
-            )}
-
-            <div className="border-t border-stone-100 pt-3.5">
-              <p className="font-ui text-xs font-medium text-stone-600">Запасной вход по ссылке или ID сообщества</p>
-              <div className="mt-2 flex gap-2">
-                <input
-                  value={joinRef}
-                  onChange={(e) => setJoinRef(e.target.value)}
-                  placeholder="Ссылка из приглашения или ID сообщества…"
-                  className="input flex-1 text-xs"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleJoinByLink();
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleJoinByLink()}
-                  disabled={!joinRef.trim() || openingId !== null}
-                  className="btn-secondary shrink-0 px-3 text-xs"
-                >
-                  <LogIn className="h-4 w-4" />
-                  Войти
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-      <div className="card overflow-hidden border-stone-200">
-        <button
-          type="button"
-          onClick={() => toggleRole('organizer')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
-        >
-          <span className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
-              <Feather className="h-5 w-5" />
-            </span>
-            <span>
-              <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-                Для организаторов
-                {adminItems.length > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                    {adminItems.length}
-                  </span>
-                )}
-              </span>
-              <span className="font-ui block text-xs text-stone-500">Управление своими сообществами и запуск конкурсов</span>
-            </span>
-          </span>
-          {openRole === 'organizer' ? (
-            <ChevronUp className="h-5 w-5 shrink-0 text-stone-400" />
-          ) : (
-            <ChevronDown className="h-5 w-5 shrink-0 text-stone-400" />
-          )}
-        </button>
-
-        {openRole === 'organizer' && (
-          <div className="space-y-4 border-t border-stone-100 p-5">
-            {adminItems.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="font-ui text-xs font-semibold uppercase tracking-wide text-amber-900">
-                  Ваши сообщества ({adminItems.length})
-                </p>
-                {adminItems.map((item) =>
-                  renderContestCard(item, {
-                    asAdmin: true,
-                    showLeave: false,
-                    actionLabel: 'Управлять конкурсом',
-                  })
-                )}
-              </div>
-            )}
-
-            <p className="font-ui text-xs leading-relaxed text-stone-600">
-              Выберите группу ВКонтакте, в которой вы являетесь администратором. Приложение добавится в меню вашего сообщества, и вы сразу сможете запустить свой конкурс.
-            </p>
-
-            <div className="space-y-2 rounded-xl bg-stone-50 p-3.5 text-xs text-stone-600">
-              <p className="font-ui flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-                Первый пробный выпуск (до 10 участников) — бесплатно
-              </p>
-              <p className="font-ui flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-                Анонимный приём работ, голосование и автоматический подсчёт итогов
-              </p>
-              <p className="font-ui flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-                Вы автоматически станете главным организатором конкурса в своей группе
-              </p>
-            </div>
-
-            <button onClick={handleSelectGroup} disabled={connecting} className="btn-primary w-full py-3 text-sm">
-              {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
-              {connecting ? 'Подключаем сообщество…' : 'Выбрать моё сообщество в ВК'}
-            </button>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => void handleLoadMyGroups()}
-                disabled={loadingMyGroups}
-                className="btn-secondary w-full justify-center py-2.5 text-xs"
-              >
-                {loadingMyGroups ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListFilter className="h-4 w-4 text-emerald-700" />}
-                {loadingMyGroups ? 'Загружаем список групп…' : 'Показать мои сообщества ВК (если уже подключали)'}
-              </button>
-
-              {vkAdminGroups && vkAdminGroups.length > 0 && (
-                <div className="mt-3 space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
-                  <p className="font-ui mb-2 text-[11px] font-medium text-stone-500">
-                    Нажмите на нужную группу для входа:
-                  </p>
-                  {vkAdminGroups.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => void handleOpenGroup(g.id, true, g.name)}
-                      disabled={openingId !== null}
-                      className="font-ui flex w-full items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-800 transition hover:border-emerald-400 hover:bg-emerald-50"
-                    >
-                      <span className="truncate">{g.name}</span>
-                      {openingId === g.id ? (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" />
-                      ) : (
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="mt-4 border-t border-stone-100 pt-4 text-center">
-              <p className="font-ui text-xs text-stone-500">Ещё нет своего сообщества или клуба?</p>
-              <a
-                href={CREATE_GROUP_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-secondary mt-2 inline-flex w-full justify-center py-2.5 text-xs"
-              >
-                <PlusCircle className="h-4 w-4 text-emerald-700" />
-                Создать сообщество в ВК
-                <ExternalLink className="h-3.5 w-3.5 text-stone-400" />
-              </a>
-              <p className="font-ui mt-1.5 text-[11px] text-stone-400">
-                Создайте группу за 1 минуту, вернитесь сюда и нажмите «Выбрать моё сообщество в ВК».
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {isSuperAdmin && (
-        <div className="card border-amber-200 bg-amber-50/40 p-4">
-          <p className="font-ui mb-2.5 text-xs font-medium text-amber-900">Режим владельца платформы</p>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={onOpenTestStand} className="btn-secondary flex-1 text-xs">
-              <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
-              Тестовый стенд (группа 0)
-            </button>
-            <button onClick={onOpenPlatform} className="btn-secondary flex-1 text-xs">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-700" />
-              Пульт платформы
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+  const alreadyAdminIds = new Set(adminItems.map((i) => i.vk_group_id));
