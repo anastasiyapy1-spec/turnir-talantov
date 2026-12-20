@@ -619,3 +619,63 @@ function pluralDiplomas(n: number): string {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'диплома';
   return 'дипломов';
 }
+                    {groupTitle || 'Творческое сообщество ВКонтакте'}
+                  </p>
+                  <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
+                  <span className="mt-2 inline-block rounded-full border border-amber-600 bg-amber-100 px-3 py-0.5 font-ui text-[11px] font-bold text-amber-900">
+                    I МЕСТО
+                  </span>
+                  {previewItem && (
+                    <>
+                      <p className="mt-3 font-serif text-base font-bold text-emerald-950">{previewItem.authorName}</p>
+                      <p className="font-ui mt-1 text-xs text-stone-600">
+                        {previewItem.poem.title
+                          ? `За произведение «${previewItem.poem.title}»`
+                          : `За работу №${previewItem.poem.number}`}
+                      </p>
+                    </>
+                  )}
+                  {organizerName && (
+                    <p className="font-ui mt-2 text-[11px] text-stone-500">Организатор: {organizerName}</p>
+                  )}
+                </div>
+
+                <div className="mt-5 space-y-2.5">
+                  <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Открыто бесплатно для всех участников и организаторов
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateDiplomas()}
+                    disabled={busy}
+                    className="btn-primary w-full justify-center py-2.5 text-xs"
+                  >
+                    <Download className="h-4 w-4" />
+                    {busy ? 'Рисуем дипломы…' : 'Сформировать дипломы'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function pluralLikes(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'лайк';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'лайка';
+  return 'лайков';
+}
+
+function pluralDiplomas(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'диплом';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'диплома';
+  return 'дипломов';
+}
