@@ -43,7 +43,7 @@ import { fetchGroupsInfoByIds, getVkLaunchContext, shareToChat, subscribeToFragm
 const USER_STORAGE_KEY = 'poetry_contest_user_v1';
 const LAST_GAME_KEY = 'poetry_contest_last_game_id';
 const THEME_STORAGE_KEY = 'turnir_theme_v1';
-const ONBOARDING_KEY = 'turnir_onboarding_seen_v1';
+const ONBOARDING_KEY = 'turnir_onboarding_seen_v2';
 const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 const SUPER_ADMIN_VK_ID = '18912302';
 const APP_SHARE_BASE = ['https://vk.ru', 'app54945253'].join('/');
