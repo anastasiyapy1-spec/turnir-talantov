@@ -296,3 +296,22 @@ export function SuperAdminPromoSection({
                   value={resetAdminVkId}
                   onChange={(e) => setResetAdminVkId(e.target.value)}
                   placeholder="VK ID админа (например, 123456789)"
+                  className="input flex-1 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleResetTrial()}
+                  disabled={!resetAdminVkId.trim() || busy}
+                  className="btn-secondary shrink-0 text-xs"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Сбросить триал админу</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
