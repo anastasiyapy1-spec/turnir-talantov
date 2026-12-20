@@ -250,3 +250,139 @@ export function AdminCreateGameSection({
                   <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary flex-1 py-1.5 text-xs">
                     Заменить картинку
                   </button>
+                  <button type="button" onClick={() => setThemeImageData('')} className="btn-danger px-3 py-1.5 text-xs">
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Убрать</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="font-ui mb-1.5 block text-xs font-medium text-stone-600">Формат конкурса</label>
+            <div className="grid grid-cols-2 gap-2">
+              {FORMAT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setGameFormat(opt.value)}
+                  className={`font-ui rounded-xl border p-2.5 text-left transition ${
+                    gameFormat === opt.value
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                      : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold">{opt.label}</p>
+                  <p className="mt-0.5 text-[11px] text-stone-500">{opt.hint}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="font-ui mb-1.5 block text-xs font-medium text-stone-600">Режим участия</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setGameAccessMode('open')}
+                className={`font-ui rounded-xl border p-2.5 text-left transition ${
+                  gameAccessMode === 'open'
+                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                }`}
+              >
+                <p className="text-xs font-semibold">Открытый конкурс</p>
+                <p className="mt-0.5 text-[11px] text-stone-500">Вход сразу без одобрения</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGameAccessMode('closed')}
+                className={`font-ui rounded-xl border p-2.5 text-left transition ${
+                  gameAccessMode === 'closed'
+                    ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                }`}
+              >
+                <p className="text-xs font-semibold">Закрытый клуб</p>
+                <p className="mt-0.5 text-[11px] text-stone-500">Вход после одобрения админом</p>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5">
+            <p className="font-ui text-xs font-semibold text-stone-800">Сроки приёма и голосования</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <label className="font-ui mb-1 block text-xs text-stone-600">Окончание приёма работ</label>
+                <input
+                  type="datetime-local"
+                  value={submissionDeadline}
+                  onChange={(e) => setSubmissionDeadline(e.target.value)}
+                  className="input bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="font-ui mb-1 block text-xs text-stone-600">Окончание голосования</label>
+                <input
+                  type="datetime-local"
+                  value={votingDeadline}
+                  onChange={(e) => setVotingDeadline(e.target.value)}
+                  className="input bg-white text-xs"
+                />
+              </div>
+            </div>
+            <p className="font-ui text-[11px] text-stone-500">
+              Если оставить даты пустыми: приём до пятницы 12:00 МСК, голосование до субботы 12:00 МСК.
+            </p>
+          </div>
+
+          {isFestival && (
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+              <p className="font-ui flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+                <Crown className="h-3.5 w-3.5 text-amber-600" />
+                <span>Максимум работ от одного участника (тариф «Фестиваль»)</span>
+              </p>
+              <div className="grid grid-cols-4 gap-2">
+                {MAX_POEMS_CHOICES.map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setMaxPoemsPerAuthor(cnt)}
+                    className={`font-ui rounded-xl border py-2 text-xs font-semibold transition ${
+                      maxPoemsPerAuthor === cnt
+                        ? 'border-emerald-700 bg-emerald-800 text-white'
+                        : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    {cnt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <label className="font-ui flex cursor-pointer items-center gap-2.5 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm text-stone-700">
+            <input
+              type="checkbox"
+              checked={allowDisableReviews}
+              onChange={(e) => setAllowDisableReviews(e.target.checked)}
+              className="h-4 w-4 accent-emerald-800"
+            />
+            <span>Разрешить авторам отключать рецензии на свои работы</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => void handleCreateGame()}
+            disabled={!theme.trim() || creating || processingImg}
+            className="btn-primary w-full"
+          >
+            {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
+            <span>Запустить выпуск №{gameNumber}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
