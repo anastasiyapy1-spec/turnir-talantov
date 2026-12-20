@@ -241,3 +241,16 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
                       onError={onError}
                       onEdit={() => {}}
                       onOpenAuthor={onOpenAuthor}
+                      readOnly
+                      reviewsExpanded={false}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
