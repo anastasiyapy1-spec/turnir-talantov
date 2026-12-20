@@ -60,7 +60,7 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
     setSending(true);
     try {
       const baseApp = ['https://vk.ru', 'app54945253'].join('/');
-      const gameLink = groupId > 0 ? \${baseApp}#group=${groupId}` : baseApp;`
+      const gameLink = groupId > 0 ? `${baseApp}#group=${groupId}` : baseApp;
       const result = await sendText(text, { asWallPost, link: gameLink });
       if (result === 'copied') onError('Текст готов к отправке и скопирован в буфер обмена');
     } catch {
