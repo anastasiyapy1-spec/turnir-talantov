@@ -185,7 +185,7 @@ export function WinnersBlock({
   const winners = computeWinners(poems);
   if (winners.length === 0) return null;
 
-  const isUnlocked = effectivePlan === 'premium' || isSuperAdmin;
+  const isUnlocked = (effectivePlan as string) === 'festival' || effectivePlan === 'premium' || isSuperAdmin;
   const allDiplomaItems = winners.flatMap((w) =>
     w.poems.map((p) => ({
       place: w.place,
