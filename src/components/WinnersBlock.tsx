@@ -384,3 +384,96 @@ export function WinnersBlock({
                       <p className="font-ui mt-1 text-xs text-stone-600">
                         {previewItem.poem.title
                           ? `За произведение «${previewItem.poem.title}»`
+                          : `За работу №${previewItem.poem.number}`}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                <div className="mt-4 space-y-1.5">
+                  <p className="font-ui text-xs font-medium text-stone-700">В комплект войдут дипломы:</p>
+                  <ul className="max-h-32 space-y-1 overflow-y-auto rounded-xl bg-stone-50 p-2.5 text-xs text-stone-600">
+                    {allDiplomaItems.map((item) => (
+                      <li key={`${item.place}-${item.poem.id}`} className="font-ui flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-stone-800">{item.authorName}</span>
+                        <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                          {item.place} место
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-5 space-y-2.5">
+                  {isUnlocked ? (
+                    <>
+                      <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+                        <CheckCircle2 className="h-4 w-4" />
+                        Доступно без ограничений на тарифе «Фестиваль»
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleGenerateDiplomas}
+                        className="btn-primary w-full justify-center py-2.5 text-xs"
+                      >
+                        <Download className="h-4 w-4" />
+                        Сформировать дипломы
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3.5 py-2.5">
+                        <span className="font-ui text-xs text-amber-950">Разовый пакет на весь выпуск:</span>
+                        <span className="font-ui text-base font-bold text-amber-900">99 ₽</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNotify?.(
+                            'Онлайн-оплата через ЮKassa проходит проверку и подключится в ближайшие дни. На тарифе «Фестиваль» дипломы уже доступны бесплатно!'
+                          );
+                        }}
+                        className="btn-primary w-full justify-center py-2.5 text-xs"
+                      >
+                        Купить пакет дипломов за 99 ₽
+                      </button>
+                      {isAdmin && onUpgradePlan && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModalOpen(false);
+                            onUpgradePlan();
+                          }}
+                          className="btn-secondary w-full justify-center py-2 text-xs"
+                        >
+                          <Crown className="h-3.5 w-3.5 text-amber-600" />
+                          Или перейти на тариф «Фестиваль» (всё включено)
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function pluralLikes(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'лайк';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'лайка';
+  return 'лайков';
+}
+
+function pluralDiplomas(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'диплом';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'диплома';
+  return 'дипломов';
+}
