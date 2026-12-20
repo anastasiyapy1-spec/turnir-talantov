@@ -28,7 +28,7 @@ export function AdminSupportSection({
 }: Props) {
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const = useState('');
+  const [image, setImage] = useState('');
   const [sending, setSending] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
