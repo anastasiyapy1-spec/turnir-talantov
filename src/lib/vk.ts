@@ -283,8 +283,7 @@ export async function copyTextSafe(text: string): Promise<void> {
 }
 
 export async function shareResult(text: string): Promise<'shared' | 'copied'> {
-  await copyTextSafe(text);
-  return 'copied';
+  return sendText(text);
 }
 
 export async function shareToChat(text: string, link?: string): Promise<'shared' | 'copied'> {
@@ -293,18 +292,43 @@ export async function shareToChat(text: string, link?: string): Promise<'shared'
   const ok = await initVkBridge();
   if (ok) {
     try {
-      await bridge.send('VKWebAppShare', link ? { link } : {});
+      await bridge.send('VKWebAppShare', {
+        link: link || 'https://vk.ru',
+        text: fullText,
+      } as never);
       return 'shared';
     } catch {
       /* fallback */
     }
   }
-  await copyTextSafe(fullText);
   return 'copied';
 }
 
-export async function sendText(text: string): Promise<'shared' | 'copied'> {
-  await copyTextSafe(text);
+export async function sendText(text: string, options?: { asWallPost?: boolean; link?: string }): Promise<'shared' | 'copied'> {
+  await copyTextSafe(text).catch(() => {});
+  const ok = await initVkBridge();
+  if (ok) {
+    if (options?.asWallPost) {
+      try {
+        await bridge.send('VKWebAppShowWallPostBox', {
+          message: text,
+          attachments: options.link || 'https://vk.ru',
+        });
+        return 'shared';
+      } catch {
+        /* fallback to share */
+      }
+    }
+    try {
+      await bridge.send('VKWebAppShare', {
+        link: options?.link || 'https://vk.ru',
+        text,
+      } as never);
+      return 'shared';
+    } catch {
+      /* fallback */
+    }
+  }
   return 'copied';
 }
 
