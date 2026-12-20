@@ -1,8 +1,5 @@
 import {
   Archive,
-  ArrowLeftRight,
-  Bell,
-  BellOff,
   BookMarked,
   Clock,
   Crown,
@@ -10,19 +7,17 @@ import {
   Feather,
   Lock,
   LogOut,
-  Moon,
   Plus,
-  RefreshCw,
   Settings,
   Share2,
   ShieldCheck,
   Sparkles,
-  Sun,
   Trophy,
   UserX,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
+import { AppTopBar } from './components/AppTopBar';
 import { AuthorCollection } from './components/AuthorCollection';
 import { ConnectCommunity, loadSavedGroups, rememberConnectedGroup } from './components/ConnectCommunity';
 import { Countdown } from './components/Countdown';
@@ -64,22 +59,22 @@ function loadSavedTheme(): ThemeMode {
   }
 }
 
-function loadLocalCommunityName(groupId: number): string {
-  if (groupId <= 0) return '';
+function loadLocalCommunityName(gid: number): string {
+  if (gid <= 0) return '';
   try {
     const raw = localStorage.getItem(SAVED_NAMES_KEY);
     if (!raw) return '';
     const parsed = JSON.parse(raw) as Record<number, string>;
-    return parsed?.[groupId] || '';
+    return parsed?.[gid] || '';
   } catch {
     return '';
   }
 }
 
-function loadSavedDiplomaSigner(groupId: number): string {
-  if (groupId <= 0) return '';
+function loadSavedDiplomaSigner(gid: number): string {
+  if (gid <= 0) return '';
   try {
-    return localStorage.getItem(`diploma_signer_name_${groupId}`) || '';
+    return localStorage.getItem(`diploma_signer_name_${gid}`) || '';
   } catch {
     return '';
   }
@@ -161,9 +156,8 @@ export function App() {
     }
     setDiplomaSignerName(loadSavedDiplomaSigner(groupId));
     const localName = loadLocalCommunityName(groupId);
-    if (localName) {
-      setGroupTitle(localName);
-    }
+    if (localName) setGroupTitle(localName);
+
     if (groupId >= 800000000) {
       if (!localName) setGroupTitle(`Клуб / группа №${groupId}`);
       return;
@@ -177,6 +171,7 @@ export function App() {
       }
     });
   }, [groupId]);
+
   const isKidsContest = Boolean(groupId > 0 && state?.game?.is_kids_contest);
 
   useEffect(() => {
@@ -278,16 +273,15 @@ export function App() {
   }, [user, vkChecking, refresh]);
 
   const handleToggleNotifications = async () => {
-    if (!user || notifBusy) return;
+    if (!user || notifBusy || groupId <= 0) return;
     const nextState = !(state?.notifications_enabled === true);
     setNotifBusy(true);
     try {
       const allowed = await toggleVkNotifications(nextState);
       await setNotificationSubscription(user.vk_id, allowed);
-      const targetName = groupTitle || 'этого сообщества';
       notifySuccess(
         allowed
-          ? `Уведомления о новых конкурсах и итогах «${targetName}» включены`
+          ? `Уведомления о новых выпусках и итогах «${groupTitle || 'этого конкурса'}» включены`
           : 'Уведомления отключены'
       );
       void refresh();
@@ -430,6 +424,7 @@ export function App() {
     setEditingPoem(null);
     setSubmitOpen(false);
   };
+
   if (vkChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50">
