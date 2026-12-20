@@ -17,6 +17,8 @@ interface Props {
 type PaymentMethod = 'vk_pay' | 'card' | 'sbp';
 type BillingCycle = 'month' | 'year';
 
+const PAYMENT_METHODS: PaymentMethod[] = ['vk_pay', 'card', 'sbp'];
+
 const PLANS = [
   {
     key: 'free_trial' as const,
@@ -99,6 +101,7 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
     }
     return 'Пробный период завершён — оформите подписку, чтобы создавать новые выпуски';
   })();
+
   const selectedPlanObj = PLANS.find((p) => p.key === checkoutPlan);
   const checkoutPrice = selectedPlanObj
     ? billing === 'year'
@@ -157,7 +160,6 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
       setBusy(false);
     }
   };
-
   return (
     <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
       <button
@@ -315,3 +317,41 @@ export function SubscriptionBlock({ user, groupId, isTestGroup, subscription, on
                 <p className="font-ui text-xs text-stone-500">
                   Тариф «{selectedPlanObj.name}» ({billing === 'year' ? '1 год со скидкой 20%' : '1 месяц'}) — {checkoutPrice.toLocaleString('ru-RU')} ₽
                 </p>
+              </div>
+              <button type="button" onClick={() => setCheckoutPlan(null)} disabled={busy} className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100" aria-label="Закрыть">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4">
+              <p className="font-ui mb-2 text-sm font-medium text-stone-700">Способ оплаты</p>
+              <div className="grid gap-2">
+                {PAYMENT_METHODS.map((m) => (
+                  <label
+                    key={m}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition ${
+                      payment === m ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    <input type="radio" name="payment" checked={payment === m} onChange={() => setPayment(m)} className="h-4 w-4 accent-emerald-800" />
+                    <span>{PAYMENT_LABELS[m]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <button type="button" onClick={() => void handleCheckout()} disabled={busy} className="btn-primary w-full">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+              <span>Оплатить {checkoutPrice.toLocaleString('ru-RU')} ₽</span>
+            </button>
+            <p className="mt-3 text-center text-xs text-stone-400">
+              После подключения ЮKassa подписка будет активироваться автоматически сразу после оплаты.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type { SubscriptionState };
