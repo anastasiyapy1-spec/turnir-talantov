@@ -1,10 +1,10 @@
-import { BookCopy, ChevronDown, ChevronUp, ClipboardCheck, History, Send, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, History } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ArchiveGameActions } from '@/components/ArchiveGameActions';
 import { PoemCard } from '@/components/PoemCard';
 import { WinnersBlock } from '@/components/WinnersBlock';
 import { deleteGame, listGamesArchive } from '@/lib/api';
-import { formatMsk, placeByPoemId } from '@/lib/phase';
-import { buildAnthologyText, buildResultsListText, buildResultsText } from '@/lib/texts';
+import { placeByPoemId } from '@/lib/phase';
 import { parseGameTheme } from '@/lib/themeImage';
 import { displayName } from '@/lib/types';
 import { sendText } from '@/lib/vk';
@@ -60,9 +60,7 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
     setSending(true);
     try {
       const result = await sendText(text);
-      if (result === 'copied') {
-        onError('Текст готов к отправке и скопирован в буфер обмена');
-      }
+      if (result === 'copied') onError('Текст готов к отправке и скопирован в буфер обмена');
     } catch {
       onError('Не удалось скопировать в буфер обмена');
     } finally {
@@ -112,6 +110,7 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
         return (
           <div key={g.id} className="card overflow-hidden">
             <button
+              type="button"
               onClick={() => setOpenGameId(isOpen ? null : g.id)}
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-stone-50"
             >
@@ -141,79 +140,14 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
                 )}
 
                 {isAdmin && (
-                  <div className="px-4 pt-4">
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => sendVia(buildResultsText(cleanGame, g.poems))}
-                          disabled={sending || !hasPoems}
-                          className="btn-secondary flex-1 text-xs"
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          Отправить пост
-                        </button>
-                        <button
-                          onClick={() => copyToClipboard(buildResultsText(cleanGame, g.poems))}
-                          disabled={sending || !hasPoems}
-                          className="btn-secondary shrink-0 px-3"
-                          aria-label="Скопировать пост"
-                          title="Скопировать пост"
-                        >
-                          <ClipboardCheck className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => sendVia(buildResultsListText(cleanGame, g.poems))}
-                          disabled={sending || !hasPoems}
-                          className="btn-secondary flex-1 text-xs"
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          Отправить итоги
-                        </button>
-                        <button
-                          onClick={() => copyToClipboard(buildResultsListText(cleanGame, g.poems))}
-                          disabled={sending || !hasPoems}
-                          className="btn-secondary shrink-0 px-3"
-                          aria-label="Скопировать итоги"
-                          title="Скопировать итоги"
-                        >
-                          <ClipboardCheck className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => sendVia(buildAnthologyText(cleanGame, g.poems))}
-                          disabled={sending || !hasPoems}
-                          className="btn-secondary flex-1 text-xs"
-                        >
-                          <BookCopy className="h-3.5 w-3.5" />
-                          Отправить сборник
-                        </button>
-                        <button
-                          onClick={() => copyToClipboard(buildAnthologyText(cleanGame, g.poems))}
-                          disabled={sending || !hasPoems}
-                          className="btn-secondary shrink-0 px-3"
-                          aria-label="Скопировать сборник"
-                          title="Скопировать сборник"
-                        >
-                          <ClipboardCheck className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteGame(g.id, g.number)}
-                        disabled={deletingId === g.id}
-                        className="btn-danger justify-center text-xs"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {deletingId === g.id ? 'Удаляем…' : 'Удалить выпуск из архива'}
-                      </button>
-                    </div>
-                    <p className="font-ui mt-2 text-xs text-stone-500">
-                      Завершён {formatMsk(g.voting_deadline)} · работ: {g.poems.length}
-                    </p>
-                  </div>
+                  <ArchiveGameActions
+                    game={cleanGame}
+                    sending={sending}
+                    deleting={deletingId === g.id}
+                    onSend={(t) => void sendVia(t)}
+                    onCopy={(t) => void copyToClipboard(t)}
+                    onDelete={() => void handleDeleteGame(g.id, g.number)}
+                  />
                 )}
 
                 {hasPoems && (
