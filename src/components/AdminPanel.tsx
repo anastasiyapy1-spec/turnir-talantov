@@ -409,3 +409,120 @@ export function AdminPanel({
                   <p className="font-ui text-xs font-medium text-stone-500">Добавить работу за участника</p>
                   <input
                     value={addAuthorRef}
+                    onChange={(e) => setAddAuthorRef(e.target.value)}
+                    placeholder="VK ID или ссылка на профиль"
+                    className="input"
+                  />
+                  <input
+                    value={addTitle}
+                    onChange={(e) => setAddTitle(e.target.value)}
+                    placeholder="Название (необязательно)"
+                    maxLength={200}
+                    className="input"
+                  />
+                  <textarea
+                    value={addBody}
+                    onChange={(e) => setAddBody(e.target.value)}
+                    placeholder={terms.bodyPlaceholder}
+                    rows={4}
+                    maxLength={5000}
+                    className="input resize-y"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleAdminAddPoem()}
+                    disabled={busy || !addAuthorRef.trim() || !addBody.trim()}
+                    className="btn-secondary w-full"
+                  >
+                    <span>Добавить работу</span>
+                  </button>
+                </div>
+              )}
+
+              {phase === 'voting' && poems.length > 0 && (
+                <div className="space-y-2 border-t border-stone-100 pt-3">
+                  <p className="font-ui text-xs font-medium text-stone-500">
+                    Учёт голоса или рецензии читателя из беседы
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      value={readerRef}
+                      onChange={(e) => setReaderRef(e.target.value)}
+                      placeholder="Имя или VK ID"
+                      className="input col-span-2"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={poems.length}
+                      value={readerPoemNumber}
+                      onChange={(e) => setReaderPoemNumber(Math.max(1, Number(e.target.value)))}
+                      placeholder="№"
+                      className="input"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleReaderLike()}
+                    disabled={busy || !readerRef.trim()}
+                    className="btn-secondary w-full"
+                  >
+                    <Heart className="h-4 w-4" />
+                    <span>Засчитать / снять голос за №{readerPoemNumber}</span>
+                  </button>
+                  <div className="flex gap-2">
+                    <input
+                      value={readerReviewBody}
+                      onChange={(e) => setReaderReviewBody(e.target.value)}
+                      placeholder={`Рецензия к №${readerPoemNumber}…`}
+                      maxLength={1000}
+                      className="input flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleReaderReview()}
+                      disabled={busy || !readerReviewBody.trim()}
+                      className="btn-secondary shrink-0 px-3"
+                      aria-label="Добавить рецензию"
+                    >
+                      <MessageSquarePlus className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <AdminSupportSection
+        user={user}
+        groupId={groupId}
+        isOpen={openSection === 'support'}
+        onToggle={() => toggleSection('support')}
+        tickets={myTickets}
+        onReloadTickets={() => void loadMyTickets()}
+        onError={onError}
+        onSuccess={onSuccess}
+      />
+
+      {paywallOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-4 sm:items-center"
+          onClick={() => setPaywallOpen(false)}
+        >
+          <div className="card w-full max-w-md p-6 text-center" onClick={(e) => e.stopPropagation()}>
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Crown className="h-5 w-5" />
+            </div>
+            <h3 className="text-lg font-semibold text-stone-900">Нужна подписка</h3>
+            <p className="font-ui mt-2 text-sm text-stone-600">{paywallMessage}</p>
+            <button type="button" onClick={() => setPaywallOpen(false)} className="btn-primary mt-5 w-full">
+              <span>Выбрать тариф</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
