@@ -56,13 +56,14 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
     }
   };
 
-  const sendVia = async (text: string) => {
+  const sendVia = async (text: string, asWallPost = false) => {
     setSending(true);
     try {
-      const result = await sendText(text);
+      const gameLink = groupId > 0 ? `https://vk.ru{groupId}` : 'https://vk.ru';
+      const result = await sendText(text, { asWallPost, link: gameLink });
       if (result === 'copied') onError('Текст готов к отправке и скопирован в буфер обмена');
     } catch {
-      onError('Не удалось скопировать в буфер обмена');
+      onError('Не удалось подготовить отправку');
     } finally {
       setSending(false);
     }
@@ -72,7 +73,7 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
     setSending(true);
     try {
       await navigator.clipboard.writeText(text);
-      onError('Текст скопирован');
+      onError('Текст скопирован в буфер обмена');
     } catch {
       onError('Не удалось скопировать в буфер обмена');
     } finally {
@@ -142,9 +143,11 @@ export function GamesArchive({ user, groupId, groupTitle, isAdmin, onOpenAuthor,
                 {isAdmin && (
                   <ArchiveGameActions
                     game={cleanGame}
+                    groupId={groupId}
+                    groupTitle={groupTitle}
                     sending={sending}
                     deleting={deletingId === g.id}
-                    onSend={(t) => void sendVia(t)}
+                    onSend={(t, wall) => void sendVia(t, wall)}
                     onCopy={(t) => void copyToClipboard(t)}
                     onDelete={() => void handleDeleteGame(g.id, g.number)}
                   />
