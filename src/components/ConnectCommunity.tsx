@@ -412,3 +412,201 @@ export function ConnectCommunity({
               <Feather className="h-5 w-5" />
             </span>
             <span>
+              <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+                <span>Для организаторов</span>
+                {adminItems.length > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                    {adminItems.length}
+                  </span>
+                )}
+              </span>
+              <span className="font-ui block text-xs text-stone-500">
+                Мои площадки, запуск конкурсов и клубов без группы ВК
+              </span>
+            </span>
+          </span>
+          {openRole === 'organizer' ? (
+            <ChevronUp className="h-5 w-5 shrink-0 text-stone-400" />
+          ) : (
+            <ChevronDown className="h-5 w-5 shrink-0 text-stone-400" />
+          )}
+        </button>
+
+        {openRole === 'organizer' && (
+          <div className="space-y-4 border-t border-stone-100 p-5">
+            {adminItems.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="font-ui text-xs font-semibold uppercase tracking-wide text-amber-900">
+                  Мои подключённые площадки ({adminItems.length})
+                </p>
+                {adminItems.map((item) => (
+                  <ContestCatalogCard
+                    key={item.vk_group_id}
+                    item={item}
+                    meta={groupMeta[item.vk_group_id]}
+                    savedName={savedNames[item.vk_group_id]}
+                    asAdmin={true}
+                    showLeave={false}
+                    actionLabel="Управлять конкурсом"
+                    isOpening={openingId === item.vk_group_id}
+                    isLeaving={false}
+                    onOpen={(id, adm, ttl) => void handleOpenGroup(id, adm, ttl)}
+                    onLeave={() => {}}
+                  />
+                ))}
+              </div>
+            )}
+
+            {!showCustomClubForm ? (
+              <button
+                type="button"
+                onClick={() => setShowCustomClubForm(true)}
+                className="btn-primary w-full py-3 text-sm"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>Создать клуб / класс / группу (без сообщества ВК)</span>
+              </button>
+            ) : (
+              <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                <p className="font-ui text-xs font-semibold text-emerald-950">
+                  Название вашего клуба, класса или группы
+                </p>
+                <input
+                  value={customClubTitle}
+                  onChange={(e) => setCustomClubTitle(e.target.value)}
+                  placeholder="Например: группа «Котята», д/с №15 или 3 «Б» класс"
+                  maxLength={100}
+                  className="input bg-white text-xs"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateCustomClub()}
+                    disabled={!customClubTitle.trim() || connecting}
+                    className="btn-primary flex-1 py-2 text-xs"
+                  >
+                    {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span>Создать и открыть</span>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomClubForm(false)}
+                    className="btn-secondary px-3 py-2 text-xs"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleSelectGroup()}
+              disabled={connecting}
+              className="btn-secondary w-full py-2.5 text-xs"
+            >
+              {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4 text-emerald-700" />}
+              <span>{connecting ? 'Подключаем сообщество…' : 'Подключить сообщество ВКонтакте'}</span>
+            </button>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => void handleLoadMyGroups()}
+                disabled={loadingMyGroups}
+                className="btn-secondary w-full justify-center py-2 text-xs"
+              >
+                {loadingMyGroups ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListFilter className="h-4 w-4 text-emerald-700" />}
+                <span>{loadingMyGroups ? 'Проверяем ваши группы ВК…' : 'Найти мои неподключённые группы ВК'}</span>
+              </button>
+
+              {vkAdminGroups !== null && (
+                <div className="mt-3 space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                  {unenteredVkGroups.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="font-ui mb-2 text-[11px] font-medium text-stone-500">
+                        Группы ВК, в которые вы ещё не входили ({unenteredVkGroups.length}):
+                      </p>
+                      {unenteredVkGroups.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => void handleOpenGroup(g.id, true, g.name)}
+                          disabled={openingId !== null}
+                          className="font-ui flex w-full items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-stone-800 transition hover:border-emerald-400 hover:bg-emerald-50"
+                        >
+                          <span className="truncate">{g.name}</span>
+                          {openingId === g.id ? (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" />
+                          ) : (
+                            <span className="shrink-0 text-emerald-700">Войти →</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="font-ui text-center text-[11px] text-stone-500">
+                      Все ваши группы ВК уже отображаются выше в списке подключённых площадок.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-stone-100 pt-3 text-center">
+              <a
+                href={CREATE_GROUP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="font-ui inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-emerald-800"
+              >
+                <PlusCircle className="h-3.5 w-3.5 text-emerald-700" />
+                <span>Создать новое сообщество ВКонтакте</span>
+                <ExternalLink className="h-3 w-3 text-stone-400" />
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {isSuperAdmin && (
+        <div className="card border-amber-200 bg-amber-50/40 p-4">
+          <p className="font-ui mb-2.5 text-xs font-medium text-amber-900">Режим владельца платформы</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onOpenTestStand} className="btn-secondary flex-1 text-xs">
+              <FlaskConical className="h-3.5 w-3.5 text-emerald-700" />
+              <span>Тестовый стенд (группа 0)</span>
+            </button>
+            <button type="button" onClick={onOpenPlatform} className="btn-secondary flex-1 text-xs">
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-700" />
+              <span>Пульт платформы</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-[11px] text-stone-400">
+        <a
+          href={PRIVACY_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="font-ui inline-flex items-center gap-1 underline-offset-2 hover:text-stone-600 hover:underline"
+        >
+          <Shield className="h-3 w-3" />
+          <span>Политика конфиденциальности</span>
+        </a>
+        <span>•</span>
+        <a
+          href={TERMS_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="font-ui inline-flex items-center gap-1 underline-offset-2 hover:text-stone-600 hover:underline"
+        >
+          <FileText className="h-3 w-3" />
+          <span>Пользовательское соглашение</span>
+        </a>
+      </div>
+
+      {guideRole && <RoleGuidesModal role={guideRole} onClose={() => setGuideRole(null)} />}
+    </div>
+  );
+}
