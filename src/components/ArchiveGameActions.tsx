@@ -5,15 +5,27 @@ import type { ArchiveGame } from '@/lib/types';
 
 interface Props {
   game: ArchiveGame;
+  groupId?: number;
+  groupTitle?: string;
   sending: boolean;
   deleting: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string, asWallPost?: boolean) => void;
   onCopy: (text: string) => void;
   onDelete: () => void;
 }
 
-export function ArchiveGameActions({ game, sending, deleting, onSend, onCopy, onDelete }: Props) {
+export function ArchiveGameActions({
+  game,
+  groupId,
+  groupTitle,
+  sending,
+  deleting,
+  onSend,
+  onCopy,
+  onDelete,
+}: Props) {
   const hasPoems = game.poems.length > 0;
+  const ctx = { communityName: groupTitle, groupId };
 
   return (
     <div className="px-4 pt-4">
@@ -21,16 +33,16 @@ export function ArchiveGameActions({ game, sending, deleting, onSend, onCopy, on
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => onSend(buildResultsText(game, game.poems))}
+            onClick={() => onSend(buildResultsText(game, game.poems, ctx), true)}
             disabled={sending || !hasPoems}
             className="btn-secondary flex-1 text-xs"
           >
             <Send className="h-3.5 w-3.5" />
-            <span>Отправить пост</span>
+            <span>Опубликовать пост</span>
           </button>
           <button
             type="button"
-            onClick={() => onCopy(buildResultsText(game, game.poems))}
+            onClick={() => onCopy(buildResultsText(game, game.poems, ctx))}
             disabled={sending || !hasPoems}
             className="btn-secondary shrink-0 px-3"
             aria-label="Скопировать пост"
@@ -43,7 +55,7 @@ export function ArchiveGameActions({ game, sending, deleting, onSend, onCopy, on
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => onSend(buildResultsListText(game, game.poems))}
+            onClick={() => onSend(buildResultsListText(game, game.poems, ctx), false)}
             disabled={sending || !hasPoems}
             className="btn-secondary flex-1 text-xs"
           >
@@ -52,7 +64,7 @@ export function ArchiveGameActions({ game, sending, deleting, onSend, onCopy, on
           </button>
           <button
             type="button"
-            onClick={() => onCopy(buildResultsListText(game, game.poems))}
+            onClick={() => onCopy(buildResultsListText(game, game.poems, ctx))}
             disabled={sending || !hasPoems}
             className="btn-secondary shrink-0 px-3"
             aria-label="Скопировать итоги"
@@ -65,7 +77,7 @@ export function ArchiveGameActions({ game, sending, deleting, onSend, onCopy, on
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => onSend(buildAnthologyText(game, game.poems))}
+            onClick={() => onSend(buildAnthologyText(game, game.poems, ctx), false)}
             disabled={sending || !hasPoems}
             className="btn-secondary flex-1 text-xs"
           >
@@ -74,7 +86,7 @@ export function ArchiveGameActions({ game, sending, deleting, onSend, onCopy, on
           </button>
           <button
             type="button"
-            onClick={() => onCopy(buildAnthologyText(game, game.poems))}
+            onClick={() => onCopy(buildAnthologyText(game, game.poems, ctx))}
             disabled={sending || !hasPoems}
             className="btn-secondary shrink-0 px-3"
             aria-label="Скопировать сборник"
