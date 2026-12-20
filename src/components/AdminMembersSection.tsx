@@ -232,3 +232,30 @@ export function AdminMembersSection({
                               )
                             }
                             disabled={busy}
+                            className="btn-secondary px-2.5 py-1 text-xs"
+                          >
+                            {row.role === 'admin' ? (
+                              <>
+                                <ShieldOff className="h-3.5 w-3.5" />
+                                <span>Снять админа</span>
+                              </>
+                            ) : (
+                              <>
+                                <Shield className="h-3.5 w-3.5" />
+                                <span>Сделать админом</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
