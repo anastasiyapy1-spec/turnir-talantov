@@ -645,3 +645,247 @@ export function App() {
               </button>
             )}
             {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('manage');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'manage' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span>Управление</span>
+                {pendingCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-xs font-semibold ${
+                      tab === 'manage' ? 'bg-white text-emerald-900' : 'bg-amber-500 text-white'
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('platform');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'platform' ? 'bg-amber-600 text-white' : 'text-amber-900 hover:bg-amber-50'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Платформа</span>
+              </button>
+            )}
+          </nav>
+        )}
+      </header>
+
+      <main className="mx-auto max-w-2xl space-y-5 px-4 pt-4">
+        <AppTopBar
+          showSwitch={Boolean(groupId) || testStandEntered || tab === 'platform'}
+          showCreateOwn={Boolean(groupId) && !showConnectScreen}
+          showNotifications={Boolean(groupId) && !showConnectScreen}
+          notificationsEnabled={state?.notifications_enabled === true}
+          notifBusy={notifBusy}
+          loading={loading}
+          theme={theme}
+          groupTitle={groupTitle}
+          onSwitch={handleReturnToStart}
+          onCreateOwn={handleReturnToStart}
+          onRefresh={() => void refresh()}
+          onToggleNotifications={() => void handleToggleNotifications()}
+          onToggleTheme={toggleTheme}
+        />
+
+        {inspectMode && Boolean(groupId) && (
+          <div className="font-ui flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+            <span>
+              Режим просмотра инкогнито: {groupTitle || `club${groupId}`} (вы не числитесь в участниках)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setInspectMode(false);
+                setGroupId(0);
+                setTab('platform');
+              }}
+              className="font-semibold underline"
+            >
+              Выйти
+            </button>
+          </div>
+        )}
+
+        {!state ? (
+          <div className="card p-8 text-center">
+            <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
+          </div>
+        ) : showConnectScreen ? (
+          <ConnectCommunity
+            vkId={user.vk_id}
+            isSuperAdmin={isSuperAdmin}
+            onConnected={async (newGroupId) => {
+              await ensureMembership(user.vk_id, newGroupId, true);
+              setInspectMode(false);
+              setGroupId(newGroupId);
+              setIsGroupAdmin(true);
+              setSetupSkipped(false);
+              setTab('game');
+              const next = await getAppState(user.vk_id, newGroupId);
+              setState(next);
+              const createdName = loadLocalCommunityName(newGroupId);
+              notifySuccess(createdName ? `Площадка «${createdName}» создана!` : `Сообщество club${newGroupId} подключено!`);
+            }}
+            onOpenExisting={async (existingGroupId, asAdmin) => {
+              await ensureMembership(user.vk_id, existingGroupId, asAdmin);
+              setInspectMode(false);
+              setGroupId(existingGroupId);
+              setIsGroupAdmin(asAdmin);
+              setSetupSkipped(false);
+              setTab('game');
+              const next = await getAppState(user.vk_id, existingGroupId);
+              setState(next);
+            }}
+            onOpenTestStand={() => setTestStandEntered(true)}
+            onOpenPlatform={() => setTab('platform')}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+            onError={notifyError}
+          />
+        ) : showWelcomeSetup && community ? (
+          <WelcomeSetup
+            user={user}
+            groupId={groupId}
+            initialFormat={community.format}
+            initialAccessMode={community.access_mode}
+            initialChatUrl={community.chat_url}
+            onCompleted={() => {
+              setSetupSkipped(true);
+              setTab('manage');
+              void refresh();
+            }}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : tab === 'platform' && isSuperAdmin ? (
+          <SuperAdminPanel
+            vkId={user.vk_id}
+            onInspectGroup={(targetGid) => {
+              setInspectMode(true);
+              setGroupId(targetGid);
+              setTab('game');
+              setViewedAuthor(null);
+            }}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+          />
+        ) : status === 'pending' ? (
+          <div className="card p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+              <Clock className="h-6 w-6" />
+            </div>
+            <h2 className="text-xl font-semibold text-stone-900">Заявка на рассмотрении</h2>
+            <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              Доступ в этот закрытый клуб открывает администратор сообщества. Если администратор уже одобрил вас — нажмите «Обновить» наверху.
+            </p>
+            <p className="font-ui mt-4 text-xs text-stone-400">Ваш VK ID: {user.vk_id}</p>
+          </div>
+        ) : status === 'rejected' ? (
+          <div className="card p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+              <UserX className="h-6 w-6" />
+            </div>
+            <h2 className="text-xl font-semibold text-stone-900">Доступ закрыт</h2>
+            <p className="font-ui mx-auto mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
+              Ваша заявка отклонена или доступ ограничен администратором. Обратитесь к организатору конкурса.
+            </p>
+          </div>
+        ) : tab === 'manage' && isAdmin ? (
+          <AdminPanel
+            user={user}
+            groupId={groupId}
+            currentGame={state.game}
+            phase={livePhase}
+            poems={state.poems}
+            onRefresh={() => void refresh()}
+            onError={notifyError}
+            onSuccess={notifySuccess}
+            onDiplomaSignerChange={setDiplomaSignerName}
+          />
+        ) : tab === 'archive' ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Архив прошедших выпусков',
+              'На тарифе «Клубный» архив прошлых сезонов недоступен. Перейдите на тариф «Фестиваль», чтобы открыть полную историю выпусков, победителей и рецензий.'
+            )
+          ) : (
+            <GamesArchive
+              user={user}
+              groupId={groupId}
+              groupTitle={groupTitle}
+              isAdmin={isAdmin}
+              onOpenAuthor={setViewedAuthor}
+              onError={notifyError}
+            />
+          )
+        ) : tab === 'collection' ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Мой сборник произведений',
+              'Персональный сборник всех произведений автора с экспортом в файл доступен на тарифе «Фестиваль».'
+            )
+          ) : (
+            <AuthorCollection
+              viewerVkId={user.vk_id}
+              groupId={groupId}
+              groupTitle={groupTitle}
+              format={activeFormat}
+              author={user}
+              currentGame={currentGameInfo}
+              currentPoems={poemsList}
+              isSelf={true}
+              onBack={() => setTab('game')}
+              onError={notifyError}
+              onSuccess={notifySuccess}
+            />
+          )
+        ) : viewedAuthor ? (
+          collectionAndArchiveLocked ? (
+            renderClubLockedCard(
+              'Сборник автора',
+              'Просмотр сборников авторов сообщества доступен на тарифе «Фестиваль».'
+            )
+          ) : (
+            <AuthorCollection
+              viewerVkId={user.vk_id}
+              groupId={groupId}
+              groupTitle={groupTitle}
+              format={activeFormat}
+              author={viewedAuthor}
+              currentGame={currentGameInfo}
+              currentPoems={poemsList}
+              isSelf={viewedAuthor.vk_id === user.vk_id}
+              onBack={() => setViewedAuthor(null)}
+              onError={notifyError}
+              onSuccess={notifySuccess}
+            />
+          )
+        ) : !cleanGame ? (
+          <EmptyState
+            title="Конкурс ещё не начался"
+            description={
+              isAdmin
+                ? 'Создайте новый выпуск во вкладке «Управление», чтобы открыть приём работ.'
+                : 'Организатор скоро объявит новый выпуск — загляните чуть позже.'
+            }
+          />
+        ) : (
+          <div className="space-y-5">
+            <section className="card p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
