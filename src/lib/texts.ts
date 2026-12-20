@@ -3,7 +3,7 @@ import { termsFor } from './terms';
 import type { ContestFormat, Poem } from './types';
 
 const POEM_SEPARATOR = ['', '✨ ⭐ ✨', ''].join('\n');
-const BASE_APP_URL = 'https://vk.ru';
+const BASE_APP_URL = ['https://vk.ru', 'app54945253'].join('/');
 
 export interface ShareContext {
   communityName?: string;
