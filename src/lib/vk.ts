@@ -293,7 +293,7 @@ export async function shareToChat(text: string, link?: string): Promise<'shared'
   if (ok) {
     try {
       await bridge.send('VKWebAppShare', {
-        link: link || 'https://vk.ru',
+        link: link || ['https://vk.ru', 'app54945253'].join('/'),
         text: fullText,
       } as never);
       return 'shared';
@@ -312,7 +312,7 @@ export async function sendText(text: string, options?: { asWallPost?: boolean; l
       try {
         await bridge.send('VKWebAppShowWallPostBox', {
           message: text,
-          attachments: options.link || 'https://vk.ru',
+          attachments: options.link || ['https://vk.ru', 'app54945253'].join('/'),
         });
         return 'shared';
       } catch {
