@@ -1,0 +1,252 @@
+import { CalendarPlus, ChevronDown, ChevronUp, Crown, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { createGame } from '@/lib/api';
+import { FORMAT_OPTIONS } from '@/lib/terms';
+import { compressImageFile, encodeGameTheme } from '@/lib/themeImage';
+import type { AccessMode, ContestFormat, CurrentUser, Game } from '@/lib/types';
+
+interface Props {
+  user: CurrentUser;
+  groupId: number;
+  currentGame: Game | null;
+  isOpen: boolean;
+  onToggle: () => void;
+  subscriptionBadge: string | null;
+  isFestival: boolean;
+  defaultFormat: ContestFormat;
+  defaultAccessMode: AccessMode;
+  onCreated: (newFormat: ContestFormat, newAccessMode: AccessMode) => void;
+  onPaywall: (message: string) => void;
+  onError: (message: string) => void;
+  onSuccess: (message: string) => void;
+}
+
+const MAX_POEMS_CHOICES =;
+
+export function AdminCreateGameSection({
+  user,
+  groupId,
+  currentGame,
+  isOpen,
+  onToggle,
+  subscriptionBadge,
+  isFestival,
+  defaultFormat,
+  defaultAccessMode,
+  onCreated,
+  onPaywall,
+  onError,
+  onSuccess,
+}: Props) {
+  const [gameNumber, setGameNumber] = useState(() => (currentGame ? currentGame.number + 1 : 1));
+  const [theme, setTheme] = useState('');
+  const [themeImageData, setThemeImageData] = useState('');
+  const [processingImg, setProcessingImg] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [gameFormat, setGameFormat] = useState<ContestFormat>(defaultFormat);
+  const [gameAccessMode, setGameAccessMode] = useState<AccessMode>(defaultAccessMode);
+  const [isKidsContest, setIsKidsContest] = useState(false);
+  const [allowParentSubmissions, setAllowParentSubmissions] = useState(false);
+  const [subscribersOnly, setSubscribersOnly] = useState(false);
+  const [allowDisableReviews, setAllowDisableReviews] = useState(true);
+  const [maxPoemsPerAuthor, setMaxPoemsPerAuthor] = useState<number>(3);
+  const [submissionDeadline, setSubmissionDeadline] = useState('');
+  const [votingDeadline, setVotingDeadline] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (currentGame) setGameNumber(currentGame.number + 1);
+  }, [currentGame]);
+
+  useEffect(() => {
+    setGameFormat(defaultFormat);
+    setGameAccessMode(defaultAccessMode);
+  }, [defaultFormat, defaultAccessMode]);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.item(0);
+    if (!file) return;
+    setProcessingImg(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setThemeImageData(compressed);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Не удалось прикрепить картинку');
+    } finally {
+      setProcessingImg(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleCreateGame = async () => {
+    if (!theme.trim() || creating || processingImg) return;
+    setCreating(true);
+    try {
+      const subIso = submissionDeadline ? new Date(submissionDeadline).toISOString() : null;
+      const voteIso = votingDeadline ? new Date(votingDeadline).toISOString() : null;
+      const fullTheme = encodeGameTheme(theme, themeImageData);
+
+      await createGame(
+        user.vk_id,
+        groupId,
+        gameNumber,
+        fullTheme,
+        allowDisableReviews,
+        gameFormat,
+        gameAccessMode,
+        isFestival ? maxPoemsPerAuthor : 3,
+        subIso,
+        voteIso,
+        isKidsContest,
+        subscribersOnly,
+        isKidsContest && allowParentSubmissions
+      );
+      setTheme('');
+      setThemeImageData('');
+      setSubmissionDeadline('');
+      setVotingDeadline('');
+      onSuccess(`Выпуск №${gameNumber} создан`);
+      onCreated(gameFormat, gameAccessMode);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Ошибка создания';
+      if (msg.includes('SUBSCRIPTION_REQUIRED')) {
+        onPaywall(msg.replace(/^.*?SUBSCRIPTION_REQUIRED:\s*/, ''));
+      } else {
+        onError(msg);
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div className="card overflow-hidden">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+      >
+        <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
+          <CalendarPlus className="h-4 w-4 text-emerald-700" />
+          <span>Создать новый выпуск</span>
+          {subscriptionBadge && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+              <Crown className="h-3 w-3" />
+              <span>{subscriptionBadge}</span>
+            </span>
+          )}
+        </span>
+        {isOpen ? (
+          <ChevronUp className="h-4 w-4 text-stone-400" />
+        ) : (
+          <ChevronDown className="h-4 w-4 text-stone-400" />
+        )}
+      </button>
+
+      {isOpen && (
+        <div className="space-y-3 border-t border-stone-100 p-5">
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="font-ui mb-1 block text-xs text-stone-500">Номер</label>
+              <input
+                type="number"
+                min={1}
+                value={gameNumber}
+                onChange={(e) => setGameNumber(Math.max(1, Number(e.target.value)))}
+                className="input"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="font-ui mb-1 block text-xs text-stone-500">Тема конкурса</label>
+              <input
+                value={theme}
+                onChange={(e) => setTheme(e.target.value)}
+                placeholder="Например: Новогодняя сказка"
+                maxLength={140}
+                className="input"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+            <label className="font-ui flex cursor-pointer items-start gap-2.5 text-sm text-amber-950">
+              <input
+                type="checkbox"
+                checked={isKidsContest}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setIsKidsContest(checked);
+                  if (checked) {
+                    setGameFormat('creative');
+                    setGameAccessMode('open');
+                  }
+                }}
+                className="mt-0.5 h-4 w-4 accent-amber-600"
+              />
+              <span>
+                <span className="font-semibold">Детский конкурс (по списку детей)</span>
+                <span className="mt-0.5 block text-xs text-stone-600">
+                  Праздничный дизайн дипломов, загрузка работ по списку детей и правило: от семьи голосуют не более 2 человек и не за своего ребёнка.
+                </span>
+              </span>
+            </label>
+
+            {isKidsContest && (
+              <label className="font-ui mt-3 flex cursor-pointer items-start gap-2.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-amber-950">
+                <input
+                  type="checkbox"
+                  checked={allowParentSubmissions}
+                  onChange={(e) => setAllowParentSubmissions(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  <span className="font-semibold">Разрешить родителям самим загружать работы ребёнка</span>
+                  <span className="mt-0.5 block text-[11px] text-stone-500">
+                    Если выключено — фото загружает только организатор/педагог.
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+
+          <label className="font-ui flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm text-stone-800">
+            <input
+              type="checkbox"
+              checked={subscribersOnly}
+              onChange={(e) => setSubscribersOnly(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-emerald-800"
+            />
+            <span>
+              <span className="font-semibold">Голосуют только подписчики сообщества</span>
+              <span className="mt-0.5 block text-xs text-stone-500">
+                Проголосовать смогут только подписчики вашей группы ВК.
+              </span>
+            </span>
+          </label>
+
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
+            {!themeImageData ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={processingImg}
+                className="btn-secondary w-full justify-center text-xs"
+              >
+                {processingImg ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4 text-emerald-700" />}
+                <span>{processingImg ? 'Обрабатываем картинку…' : 'Прикрепить картинку к теме (необязательно)'}</span>
+              </button>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <img src={themeImageData} alt="Картинка к теме выпуска" className="mx-auto max-h-52 rounded-lg object-contain" />
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary flex-1 py-1.5 text-xs">
+                    Заменить картинку
+                  </button>
