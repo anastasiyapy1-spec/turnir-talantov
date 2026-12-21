@@ -29,7 +29,7 @@ const CREATE_GROUP_URL = ['https://vk.com', 'groups?w=groups_create'].join('/');
 
 // Ваши ссылки на документы в сообществе ВК:
 const PRIVACY_URL = ['http://vk.ru/@-243997041-politika-konfidencialnosti'].join('/');
-const TERMS_URL = ['https://vk.ru/@-243997041-polzovatelskoe-soglashenie-publichnaya-oferta].join('/');
+const TERMS_URL = ['https://vk.ru/@-243997041-polzovatelskoe-soglashenie-publichnaya-oferta'].join('/');
 
 export function loadSavedGroups(): number[] {
   try {
