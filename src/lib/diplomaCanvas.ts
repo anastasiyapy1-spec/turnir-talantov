@@ -56,7 +56,10 @@ function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number
     ctx.beginPath();
     for (let i = 0; i < 5; i++) {
       ctx.lineTo(Math.cos(((18 + i * 72) * Math.PI) / 180) * s.r, -Math.sin(((18 + i * 72) * Math.PI) / 180) * s.r);
-      ctx.lineTo(Math.cos(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45), -Math.sin(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45));
+      ctx.lineTo(
+        Math.cos(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45),
+        -Math.sin(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45)
+      );
     }
     ctx.closePath();
     ctx.fill();
@@ -147,39 +150,6 @@ function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.restore();
 }
 
-function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, color: string) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate((-10 * Math.PI) / 180);
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 82, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([5, 4]);
-  ctx.beginPath();
-  ctx.arc(0, 0, 72, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 48, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.fillText('ТУРНИР', 0, -10);
-  ctx.fillText('ТАЛАНТОВ', 0, 10);
-  ctx.font = '14px sans-serif';
-  ctx.fillText('★ ★ ★', 0, 28);
-  ctx.restore();
-}
-
 function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -226,13 +196,24 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   }
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#292524';
-  ctx.font = 'bold 34px Georgia, serif';
-  const afterOrgY = wrapCanvasText(ctx, params.communityName.toUpperCase(), W / 2, topY, W - 260, 44);
 
-  ctx.fillStyle = '#78716c';
-  ctx.font = '21px sans-serif';
-  ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
+  // Скрываем техническую заглушку "Клуб / группа №...", если ВК не отдал название
+  const rawComName = (params.communityName || '').trim();
+  const isFallbackComName = /^клуб\s*\/\s*группа\s*№/i.test(rawComName);
+
+  if (rawComName && !isFallbackComName) {
+    ctx.fillStyle = '#292524';
+    ctx.font = 'bold 34px Georgia, serif';
+    const afterOrgY = wrapCanvasText(ctx, rawComName.toUpperCase(), W / 2, topY, W - 260, 44);
+
+    ctx.fillStyle = '#78716c';
+    ctx.font = '21px sans-serif';
+    ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
+  } else {
+    ctx.fillStyle = '#57534e';
+    ctx.font = '600 24px sans-serif';
+    ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, topY + 16);
+  }
 
   ctx.fillStyle = '#1c1917';
   ctx.font = 'bold 94px Georgia, serif';
@@ -275,35 +256,44 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
 
   ctx.fillStyle = '#44403c';
   ctx.font = '31px Georgia, serif';
-  const descText = `за работу ${params.workTitle} в рамках конкурса ${params.gameNum}${params.gameTheme ? ` на тему ${params.gameTheme}` : ''}`;
+
+  let descText = '';
+  if (params.isKids) {
+    // Для детских конкурсов убираем "Произведение №..." и "Выпуск №..."
+    const rawTitle = (params.workTitle || '').trim();
+    const isAutoTitle = /^произведение\s*№/i.test(rawTitle) || /^работа\s*№/i.test(rawTitle);
+    const cleanTheme = (params.gameTheme || '').trim();
+
+    if (rawTitle && !isAutoTitle) {
+      descText = cleanTheme
+        ? `за работу ${rawTitle} в рамках конкурса ${cleanTheme}`
+        : `за работу ${rawTitle} в рамках творческого конкурса`;
+    } else {
+      descText = cleanTheme
+        ? `за участие в творческом конкурсе ${cleanTheme}`
+        : 'за активное участие и победу в творческом конкурсе';
+    }
+  } else {
+    descText = `за работу ${params.workTitle} в рамках конкурса ${params.gameNum}${params.gameTheme ? ` на тему ${params.gameTheme}` : ''}`;
+  }
+
   wrapCanvasText(ctx, descText, W / 2, afterAuthorY + 45, W - 260, 48);
 
+  // Пустые строки под ручную подпись и дату (без автопечати и кривой даты)
   const footerY = H - 210;
   ctx.strokeStyle = '#a8a29e';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(140, footerY);
-  ctx.lineTo(470, footerY);
-  ctx.moveTo(W - 470, footerY);
+  ctx.lineTo(510, footerY);
+  ctx.moveTo(W - 510, footerY);
   ctx.lineTo(W - 140, footerY);
   ctx.stroke();
 
-  if (params.organizerName) {
-    ctx.fillStyle = '#1c1917';
-    ctx.font = '24px Georgia, serif';
-    ctx.fillText(params.organizerName, 305, footerY - 16);
-  }
-
-  ctx.fillStyle = '#1c1917';
-  ctx.font = '25px Georgia, serif';
-  ctx.fillText(params.dateStr, W - 305, footerY - 16);
-
   ctx.fillStyle = '#78716c';
   ctx.font = '20px sans-serif';
-  ctx.fillText('Организатор конкурса', 305, footerY + 34);
-  ctx.fillText('Дата подведения итогов', W - 305, footerY + 34);
-
-  drawOfficialSeal(ctx, W / 2, footerY - 15, params.borderHex);
+  ctx.fillText(params.isKids ? 'Подпись организатора / воспитателя' : 'Организатор конкурса', 325, footerY + 34);
+  ctx.fillText('Дата', W - 325, footerY + 34);
 
   return canvas.toDataURL('image/png');
 }
