@@ -106,7 +106,6 @@ export function DiplomasModal({
     };
     reader.readAsDataURL(file);
   };
-
   const handleGenerate = async () => {
     const activeItems = items.filter((it) => selectedIds[it.poem.id] !== false);
     if (busy || activeItems.length === 0) return;
@@ -154,6 +153,7 @@ export function DiplomasModal({
       setBusy(false);
     }
   };
+
   const handleDownloadAllPdf = async () => {
     if (pdfBusy || generatedList.length === 0) return;
     setPdfBusy(true);
@@ -179,7 +179,6 @@ export function DiplomasModal({
   const previewAuthorName = previewItem
     ? (editedNames[previewItem.poem.id] ?? previewItem.authorName).trim() || previewItem.authorName
     : '';
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
       <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5 shadow-xl">
@@ -267,9 +266,47 @@ export function DiplomasModal({
             </div>
 
             <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-              <p className="font-ui text-xs font-medium text-stone-700">
-                Кому печатать и как подписать (отметьте галочками):
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <p className="font-ui text-xs font-medium text-stone-700">
+                  Кому печатать (имена можно править):
+                </p>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      for (const it of items) next[it.poem.id] = true;
+                      setSelectedIds(next);
+                    }}
+                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 ring-1 ring-stone-200 hover:bg-emerald-50"
+                  >
+                    Все ({items.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      for (const it of items) next[it.poem.id] = it.place >= 1 && it.place <= 3;
+                      setSelectedIds(next);
+                    }}
+                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-stone-200 hover:bg-amber-50"
+                  >
+                    1–3 места
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      for (const it of items) next[it.poem.id] = false;
+                      setSelectedIds(next);
+                    }}
+                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-stone-500 ring-1 ring-stone-200 hover:bg-stone-100"
+                  >
+                    Снять
+                  </button>
+                </div>
+              </div>
+
               <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
                 {items.map((item) => {
                   const checked = selectedIds[item.poem.id] !== false;
@@ -340,19 +377,3 @@ export function DiplomasModal({
               )}
             </div>
 
-            <div className="space-y-2.5">
-              <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Открыто бесплатно для всех участников и организаторов</span>
-              </p>
-              <button
-                type="button"
-                onClick={() => void handleGenerate()}
-                disabled={busy || selectedCount === 0}
-                className="btn-primary w-full justify-center py-2.5 text-xs"
-              >
-                <Download className="h-4 w-4" />
-                <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
-              </button>
-            </div>
-          </div>
