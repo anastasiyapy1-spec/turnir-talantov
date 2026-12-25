@@ -340,24 +340,7 @@ export function DiplomasModal({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-50 p-3">
-              <label className="font-ui inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                <ImagePlus className="h-3.5 w-3.5 text-emerald-700" />
-                <span>{logoDataUrl ? 'Логотип загружен ✓' : 'Добавить логотип / эмблему'}</span>
-                <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
-              </label>
-              {logoDataUrl && (
-                <button
-                  type="button"
-                  onClick={() => setLogoDataUrl(null)}
-                  className="font-ui text-xs text-red-600 hover:underline"
-                >
-                  Убрать
-                </button>
-              )}
-            </div>
-
-            <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
+                       <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
               {customTitle.trim() && (
                 <p className="font-ui text-[10px] font-semibold uppercase tracking-wider text-stone-600">
                   {customTitle.trim()}
@@ -365,7 +348,9 @@ export function DiplomasModal({
               )}
               <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
               <span className="mt-2 inline-block rounded-full border border-amber-600 bg-amber-100 px-3 py-0.5 font-ui text-[11px] font-bold text-amber-900">
-                {previewItem && previewItem.place >= 1 && previewItem.place <= 3 ? `${previewItem.place} МЕСТО` : 'УЧАСТНИК'}
+                {previewItem && previewItem.place >= 1 && previewItem.place <= 3
+                  ? `${previewItem.place} МЕСТО`
+                  : 'УЧАСТНИК'}
               </span>
               {previewItem && (
                 <div className="mt-3">
@@ -376,4 +361,28 @@ export function DiplomasModal({
                 </div>
               )}
             </div>
+
+            <div className="space-y-2.5">
+              <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Открыто бесплатно для всех участников и организаторов</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleGenerate()}
+                disabled={busy || selectedCount === 0}
+                className="btn-primary w-full justify-center py-2.5 text-xs"
+              >
+                <Download className="h-4 w-4" />
+                <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default DiplomasModal;
 
