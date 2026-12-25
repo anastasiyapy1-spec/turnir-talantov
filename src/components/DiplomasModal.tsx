@@ -1,210 +1,219 @@
-import { CheckCircle2, Download, ImagePlus, X } from 'lucide-react';
-import { useState } from 'react';
-import { renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
-import { formatMsk } from '@/lib/phase';
-import type { ArchiveGame, Game, Poem } from '@/lib/types';
+export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise<string> {
+  const W = 1240;
+  const H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
 
-export interface DiplomaItemInput {
-  place: number;
-  likes: number;
-  poem: Poem;
-  authorName: string;
-}
+  ctx.fillStyle = params.isKids ? '#fffbeb' : '#fffdf9';
+  ctx.fillRect(0, 0, W, H);
 
-interface Props {
-  items: DiplomaItemInput[];
-  game?: Game | ArchiveGame | null;
-  groupTitle?: string;
-  organizerName?: string;
-  isKids: boolean;
-  onClose: () => void;
-  onNotify?: (message: string) => void;
-}
+  if (params.isKids) {
+    drawKidsDecorations(ctx, W, H);
+  }
 
-type GeneratedDiploma = {
-  id: string;
-  place: number;
-  authorName: string;
-  dataUrl: string;
-};
+  ctx.strokeStyle = params.borderHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(56, 56, W - 112, H - 112);
 
-const PLACE_HEX = [
-  { roman: 'I МЕСТО', borderHex: '#b45309', accentHex: '#fef3c7' },
-  { roman: 'II МЕСТО', borderHex: '#57534e', accentHex: '#f5f5f4' },
-  { roman: 'III МЕСТО', borderHex: '#c2410c', accentHex: '#ffedd5' },
-];
+  ctx.lineWidth = 3;
+  ctx.strokeRect(78, 78, W - 156, H - 156);
 
-export function DiplomasModal({
-  items,
-  game,
-  groupTitle,
-  organizerName,
-  isKids,
-  onClose,
-  onNotify,
-}: Props) {
-  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [generatedList, setGeneratedList] = useState<GeneratedDiploma[]>([]);
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.item(0);
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setLogoDataUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleGenerate = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const dateStr = game?.voting_deadline
-        ? formatMsk(game.voting_deadline).split(',').at(0) || new Date().toLocaleDateString('ru-RU')
-        : new Date().toLocaleDateString('ru-RU');
-      const communityName = groupTitle?.trim() || 'Творческое сообщество ВКонтакте';
-      const gameTheme = game?.theme ? `«${game.theme}»` : '';
-      const gameNum = game?.number ? `Выпуск №${game.number}` : 'Творческий конкурс';
-
-      const list: GeneratedDiploma[] = [];
-      for (const item of items) {
-        const st = PLACE_HEX.at(item.place - 1) || PLACE_HEX.at(0)!;
-        const workTitle = item.poem.title ? `«${item.poem.title}»` : `Произведение №${item.poem.number}`;
-        const dataUrl = await renderDiplomaDataUrl({
-          communityName,
-          organizerName: organizerName || '',
-          logoDataUrl,
-          isKids,
-          romanPlace: st.roman,
-          borderHex: st.borderHex,
-          accentHex: st.accentHex,
-          authorName: item.authorName,
-          workTitle,
-          gameNum,
-          gameTheme,
-          dateStr,
-        });
-        list.push({ id: item.poem.id, place: item.place, authorName: item.authorName, dataUrl });
-      }
-
-      setGeneratedList(list);
-      onNotify?.('Дипломы сформированы! Нажмите «Скачать» под нужным дипломом.');
-    } finally {
-      setBusy(false);
+  let topY = 165;
+  if (params.logoDataUrl) {
+    const logoImg = await loadImageSafe(params.logoDataUrl);
+    if (logoImg) {
+      const maxLogo = 110;
+      const scale = Math.min(maxLogo / logoImg.width, maxLogo / logoImg.height);
+      const lw = logoImg.width * scale;
+      const lh = logoImg.height * scale;
+      ctx.drawImage(logoImg, (W - lw) / 2, 115, lw, lh);
+      topY = 115 + lh + 48;
     }
+  }
+
+  ctx.textAlign = 'center';
+
+  const rawComName = (params.communityName || '').trim();
+  const isFallbackComName = /^клуб\s*\/\s*группа\s*№/i.test(rawComName);
+
+  if (rawComName && !isFallbackComName) {
+    ctx.fillStyle = '#292524';
+    ctx.font = 'bold 34px Georgia, serif';
+    const afterOrgY = wrapCanvasText(ctx, rawComName.toUpperCase(), W / 2, topY, W - 260, 44);
+
+    ctx.fillStyle = '#78716c';
+    ctx.font = '21px sans-serif';
+    ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
+  } else {
+    ctx.fillStyle = '#57534e';
+    ctx.font = '600 24px sans-serif';
+    ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, topY + 16);
+  }
+
+  ctx.fillStyle = '#1c1917';
+  ctx.font = 'bold 94px Georgia, serif';
+  ctx.fillText('ДИПЛОМ', W / 2, 480);
+
+  ctx.fillStyle = '#57534e';
+  ctx.font = '600 27px sans-serif';
+  ctx.fillText(params.isKids ? 'ПОБЕДИТЕЛЯ ТВОРЧЕСКОГО КОНКУРСА' : 'ЛАУРЕАТА КОНКУРСА', W / 2, 535);
+
+  const badgeW = 360;
+  const badgeH = 74;
+  const badgeX = (W - badgeW) / 2;
+  const badgeY = 600;
+  ctx.fillStyle = params.accentHex;
+  ctx.beginPath();
+  ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 37);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = params.borderHex;
+  ctx.stroke();
+
+  ctx.fillStyle = params.borderHex;
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(params.romanPlace, W / 2, badgeY + 49);
+
+  ctx.fillStyle = '#57534e';
+  ctx.font = 'italic 30px Georgia, serif';
+  ctx.fillText('Награждается', W / 2, 780);
+
+  ctx.fillStyle = '#064e3b';
+  ctx.font = 'bold 58px Georgia, serif';
+  const afterAuthorY = wrapCanvasText(ctx, params.authorName, W / 2, 865, W - 240, 68);
+
+  ctx.strokeStyle = '#d6d3d1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(220, afterAuthorY - 42);
+  ctx.lineTo(W - 220, afterAuthorY - 42);
+  ctx.stroke();
+
+  ctx.fillStyle = '#44403c';
+  ctx.font = '31px Georgia, serif';
+
+  let descText = '';
+  if (params.isKids) {
+    const rawTitle = (params.workTitle || '').trim();
+    const isAutoTitle = /^произведение\s*№/i.test(rawTitle) || /^работа\s*№/i.test(rawTitle);
+    const cleanTheme = (params.gameTheme || '').trim();
+
+    if (rawTitle && !isAutoTitle) {
+      descText = cleanTheme
+        ? `за работу ${rawTitle} в рамках конкурса ${cleanTheme}`
+        : `за работу ${rawTitle} в рамках творческого конкурса`;
+    } else {
+      descText = cleanTheme
+        ? `за участие в творческом конкурсе ${cleanTheme}`
+        : 'за активное участие и победу в творческом конкурсе';
+    }
+  } else {
+    descText = `за работу ${params.workTitle} в рамках конкурса ${params.gameNum}${params.gameTheme ? ` на тему ${params.gameTheme}` : ''}`;
+  }
+
+  wrapCanvasText(ctx, descText, W / 2, afterAuthorY + 45, W - 260, 48);
+
+  const footerY = H - 210;
+  ctx.strokeStyle = '#a8a29e';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(140, footerY);
+  ctx.lineTo(510, footerY);
+  ctx.moveTo(W - 510, footerY);
+  ctx.lineTo(W - 140, footerY);
+  ctx.stroke();
+
+  ctx.fillStyle = '#78716c';
+  ctx.font = '20px sans-serif';
+  ctx.fillText(params.isKids ? 'Подпись организатора / воспитателя' : 'Организатор конкурса', 325, footerY + 34);
+  ctx.fillText('Дата', W - 325, footerY + 34);
+
+  return canvas.toDataURL('image/png');
+}
+
+export async function buildDiplomasPdfBlob(dataUrls: string[]): Promise<Blob> {
+  const jpegPages: { bytes: Uint8Array; w: number; h: number }[] = [];
+
+  for (const url of dataUrls) {
+    const img = await loadImageSafe(url);
+    if (!img) continue;
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    const jpegUrl = c.toDataURL('image/jpeg', 0.92);
+    const base64 = jpegUrl.split(',')[1] || '';
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    jpegPages.push({ bytes, w: img.width, h: img.height });
+  }
+
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  const offsets: number[] = [];
+
+  const pushStr = (s: string) => {
+    const b = encoder.encode(s);
+    chunks.push(b);
+    offset += b.length;
+  };
+  const pushBytes = (b: Uint8Array) => {
+    chunks.push(b);
+    offset += b.length;
   };
 
-  const previewItem = items.at(0);
+  pushStr('%PDF-1.4\n');
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
-      <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5 shadow-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-semibold text-stone-900">Именные дипломы выпуска</h3>
-            <p className="font-ui mt-0.5 text-xs text-stone-500">
-              Готовый комплект А4 (для печати и соцсетей) — {items.length} шт.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+  const n = jpegPages.length;
+  const totalObjs = 2 + n * 3;
 
-        {generatedList.length > 0 ? (
-          <div className="mt-4 space-y-4">
-            <p className="font-ui rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
-              Дипломы готовы! Нажмите кнопку <strong>«Скачать»</strong> под нужным дипломом (или зажмите картинку пальцем на телефоне → <em>«Сохранить изображение»</em>).
-            </p>
-            {generatedList.map((d) => (
-              <div key={`${d.place}-${d.id}`} className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-ui font-semibold text-stone-800">
-                    {d.place} место — {d.authorName}
-                  </span>
-                  <a
-                    href={d.dataUrl}
-                    download={`Диплом_${d.place}_место_${d.authorName.replace(/\s+/g, '_')}.png`}
-                    className="font-ui inline-flex items-center gap-1 rounded-lg bg-emerald-800 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-900"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Скачать
-                  </a>
-                </div>
-                <img
-                  src={d.dataUrl}
-                  alt={`Диплом ${d.authorName}`}
-                  className="w-full rounded-lg border border-stone-200 shadow-xs"
-                />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-4 space-y-4">
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-50 p-3">
-              <label className="font-ui inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                <ImagePlus className="h-3.5 w-3.5 text-emerald-700" />
-                <span>{logoDataUrl ? 'Логотип загружен ✓' : 'Добавить логотип / эмблему'}</span>
-                <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
-              </label>
-              {logoDataUrl && (
-                <button
-                  type="button"
-                  onClick={() => setLogoDataUrl(null)}
-                  className="font-ui text-xs text-red-600 hover:underline"
-                >
-                  Убрать
-                </button>
-              )}
-            </div>
+  offsets[1] = offset;
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
-            <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
-              <p className="font-ui text-[10px] font-semibold uppercase tracking-wider text-stone-500">
-                {groupTitle || 'Творческое сообщество ВКонтакте'}
-              </p>
-              <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
-              <span className="mt-2 inline-block rounded-full border border-amber-600 bg-amber-100 px-3 py-0.5 font-ui text-[11px] font-bold text-amber-900">
-                I МЕСТО
-              </span>
-              {previewItem && (
-                <div className="mt-3">
-                  <p className="font-serif text-base font-bold text-emerald-950">{previewItem.authorName}</p>
-                  <p className="font-ui mt-1 text-xs text-stone-600">
-                    {previewItem.poem.title
-                      ? `За произведение «${previewItem.poem.title}»`
-                      : `За работу №${previewItem.poem.number}`}
-                  </p>
-                </div>
-              )}
-              {organizerName && (
-                <p className="font-ui mt-2 text-[11px] text-stone-500">Организатор: {organizerName}</p>
-              )}
-            </div>
+  const kidsRefs = jpegPages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+  offsets[2] = offset;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${n} >>\nendobj\n`);
 
-            <div className="space-y-2.5">
-              <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Открыто бесплатно для всех участников и организаторов</span>
-              </p>
-              <button
-                type="button"
-                onClick={() => void handleGenerate()}
-                disabled={busy}
-                className="btn-primary w-full justify-center py-2.5 text-xs"
-              >
-                <Download className="h-4 w-4" />
-                <span>{busy ? 'Рисуем дипломы…' : 'Сформировать дипломы'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const pageW = 595.28;
+  const pageH = 841.89;
+
+  for (let i = 0; i < n; i++) {
+    const pageObj = 3 + i * 3;
+    const contentObj = 4 + i * 3;
+    const imgObj = 5 + i * 3;
+    const p = jpegPages[i];
+
+    offsets[pageObj] = offset;
+    pushStr(
+      `${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im${i} ${imgObj} 0 R >> >> /MediaBox [ 0 0 ${pageW} ${pageH} ] /Contents ${contentObj} 0 R >>\nendobj\n`
+    );
+
+    const streamStr = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im${i} Do\nQ\n`;
+    offsets[contentObj] = offset;
+    pushStr(`${contentObj} 0 obj\n<< /Length ${streamStr.length} >>\nstream\n${streamStr}endstream\nendobj\n`);
+
+    offsets[imgObj] = offset;
+    pushStr(
+      `${imgObj} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`
+    );
+    pushBytes(p.bytes);
+    pushStr('\nendstream\nendobj\n');
+  }
+
+  const xrefOffset = offset;
+  pushStr(`xref\n0 ${totalObjs + 1}\n`);
+  pushStr('0000000000 65535 f \n');
+  for (let i = 1; i <= totalObjs; i++) {
+    pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+  return new Blob(chunks, { type: 'application/pdf' });
 }
