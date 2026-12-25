@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Download, FileText, ImagePlus, Pencil, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, FileText, Pencil, X } from 'lucide-react';
 import { useState } from 'react';
 import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
 import { formatMsk } from '@/lib/phase';
@@ -75,7 +75,6 @@ export function DiplomasModal({
     for (const item of items) map[item.poem.id] = item.authorName;
     return map;
   });
-  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [generatedList, setGeneratedList] = useState<GeneratedDiploma[]>([]);
@@ -95,16 +94,6 @@ export function DiplomasModal({
 
   const toggleItem = (poemId: string) => {
     setSelectedIds((prev) => ({ ...prev, [poemId]: !prev[poemId] }));
-  };
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.item(0);
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setLogoDataUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
   };
   const handleGenerate = async () => {
     const activeItems = items.filter((it) => selectedIds[it.poem.id] !== false);
@@ -133,7 +122,7 @@ export function DiplomasModal({
         const dataUrl = await renderDiplomaDataUrl({
           communityName: trimmedTitle,
           organizerName: organizerName || '',
-          logoDataUrl,
+          logoDataUrl: null,
           isKids,
           romanPlace: st.roman,
           borderHex: st.borderHex,
@@ -340,7 +329,7 @@ export function DiplomasModal({
               </div>
             </div>
 
-                       <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
+            <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
               {customTitle.trim() && (
                 <p className="font-ui text-[10px] font-semibold uppercase tracking-wider text-stone-600">
                   {customTitle.trim()}
@@ -385,4 +374,3 @@ export function DiplomasModal({
 }
 
 export default DiplomasModal;
-
