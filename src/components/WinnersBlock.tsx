@@ -68,24 +68,14 @@ export function WinnersBlock({
   const winnerItems = winners.flatMap((w) =>
     w.poems.map((p) => {
       winnerPoemIds.add(p.id);
-      return {
-        place: w.place,
-        likes: w.likes,
-        poem: p,
-        authorName: resolvePoemAuthorName(p),
-      };
+      return { place: w.place, likes: w.likes, poem: p, authorName: resolvePoemAuthorName(p) };
     })
   );
 
   const participantItems = [...poems]
     .filter((p) => !winnerPoemIds.has(p.id))
     .sort((a, b) => b.likes_count - a.likes_count || a.number - b.number)
-    .map((p) => ({
-      place: 0,
-      likes: p.likes_count,
-      poem: p,
-      authorName: resolvePoemAuthorName(p),
-    }));
+    .map((p) => ({ place: 0, likes: p.likes_count, poem: p, authorName: resolvePoemAuthorName(p) }));
 
   const allDiplomaItems = [...winnerItems, ...participantItems];
 
