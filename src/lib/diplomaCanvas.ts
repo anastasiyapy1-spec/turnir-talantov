@@ -26,8 +26,7 @@ function wrapCanvasText(
   let currY = y;
   for (let n = 0; n < words.length; n++) {
     const testLine = line + words[n] + ' ';
-    const metrics = ctx.measureText(testLine);
-    if (metrics.width > maxWidth && n > 0) {
+    if (ctx.measureText(testLine).width > maxWidth && n > 0) {
       ctx.fillText(line.trim(), x, currY);
       line = words[n] + ' ';
       currY += lineHeight;
@@ -66,14 +65,10 @@ function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number
     ctx.restore();
   }
 
-  const clouds = [
-    { x: 210, y: 260, scale: 0.9 },
-    { x: W - 210, y: 260, scale: 0.9 },
-  ];
-  for (const c of clouds) {
+  for (const cx of [210, W - 210]) {
     ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.scale(c.scale, c.scale);
+    ctx.translate(cx, 260);
+    ctx.scale(0.9, 0.9);
     ctx.fillStyle = '#bae6fd';
     ctx.globalAlpha = 0.5;
     ctx.beginPath();
@@ -135,13 +130,12 @@ function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.ellipse(0, 0, 38, 28, -0.3, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  const dots = [
+  for (const d of [
     { dx: -16, dy: -8, c: '#ef4444' },
     { dx: 0, dy: -14, c: '#3b82f6' },
     { dx: 16, dy: -6, c: '#10b981' },
     { dx: 12, dy: 10, c: '#f59e0b' },
-  ];
-  for (const d of dots) {
+  ]) {
     ctx.fillStyle = d.c;
     ctx.beginPath();
     ctx.arc(d.dx, d.dy, 5.5, 0, Math.PI * 2);
@@ -170,15 +164,11 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
 
   ctx.fillStyle = params.isKids ? '#fffbeb' : '#fffdf9';
   ctx.fillRect(0, 0, W, H);
-
-  if (params.isKids) {
-    drawKidsDecorations(ctx, W, H);
-  }
+  if (params.isKids) drawKidsDecorations(ctx, W, H);
 
   ctx.strokeStyle = params.borderHex;
   ctx.lineWidth = 10;
   ctx.strokeRect(56, 56, W - 112, H - 112);
-
   ctx.lineWidth = 3;
   ctx.strokeRect(78, 78, W - 156, H - 156);
 
@@ -186,8 +176,7 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   if (params.logoDataUrl) {
     const logoImg = await loadImageSafe(params.logoDataUrl);
     if (logoImg) {
-      const maxLogo = 110;
-      const scale = Math.min(maxLogo / logoImg.width, maxLogo / logoImg.height);
+      const scale = Math.min(110 / logoImg.width, 110 / logoImg.height);
       const lw = logoImg.width * scale;
       const lh = logoImg.height * scale;
       ctx.drawImage(logoImg, (W - lw) / 2, 115, lw, lh);
@@ -196,8 +185,6 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   }
 
   ctx.textAlign = 'center';
-
-  // Скрываем техническую заглушку "Клуб / группа №...", если ВК не отдал название
   const rawComName = (params.communityName || '').trim();
   const isFallbackComName = /^клуб\s*\/\s*группа\s*№/i.test(rawComName);
 
@@ -205,7 +192,6 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
     ctx.fillStyle = '#292524';
     ctx.font = 'bold 34px Georgia, serif';
     const afterOrgY = wrapCanvasText(ctx, rawComName.toUpperCase(), W / 2, topY, W - 260, 44);
-
     ctx.fillStyle = '#78716c';
     ctx.font = '21px sans-serif';
     ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
@@ -256,30 +242,21 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
 
   ctx.fillStyle = '#44403c';
   ctx.font = '31px Georgia, serif';
-
   let descText = '';
   if (params.isKids) {
-    // Для детских конкурсов убираем "Произведение №..." и "Выпуск №..."
     const rawTitle = (params.workTitle || '').trim();
     const isAutoTitle = /^произведение\s*№/i.test(rawTitle) || /^работа\s*№/i.test(rawTitle);
     const cleanTheme = (params.gameTheme || '').trim();
-
     if (rawTitle && !isAutoTitle) {
-      descText = cleanTheme
-        ? `за работу ${rawTitle} в рамках конкурса ${cleanTheme}`
-        : `за работу ${rawTitle} в рамках творческого конкурса`;
+      descText = cleanTheme ? `за работу ${rawTitle} в рамках конкурса ${cleanTheme}` : `за работу ${rawTitle} в рамках творческого конкурса`;
     } else {
-      descText = cleanTheme
-        ? `за участие в творческом конкурсе ${cleanTheme}`
-        : 'за активное участие и победу в творческом конкурсе';
+      descText = cleanTheme ? `за участие в творческом конкурсе ${cleanTheme}` : 'за активное участие и победу в творческом конкурсе';
     }
   } else {
     descText = `за работу ${params.workTitle} в рамках конкурса ${params.gameNum}${params.gameTheme ? ` на тему ${params.gameTheme}` : ''}`;
   }
-
   wrapCanvasText(ctx, descText, W / 2, afterAuthorY + 45, W - 260, 48);
 
-  // Пустые строки под ручную подпись и дату (без автопечати и кривой даты)
   const footerY = H - 210;
   ctx.strokeStyle = '#a8a29e';
   ctx.lineWidth = 2;
@@ -297,3 +274,60 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
 
   return canvas.toDataURL('image/png');
 }
+
+export async function buildDiplomasPdfBlob(dataUrls: string[]): Promise<Blob> {
+  const jpegPages: { bytes: Uint8Array; w: number; h: number }[] = [];
+  for (const url of dataUrls) {
+    const img = await loadImageSafe(url);
+    if (!img) continue;
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    const base64 = (c.toDataURL('image/jpeg', 0.92).split(',')[1] || '');
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    jpegPages.push({ bytes, w: img.width, h: img.height });
+  }
+
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  const offsets: number[] = [];
+
+  const pushStr = (s: string) => {
+    const b = encoder.encode(s);
+    chunks.push(b);
+    offset += b.length;
+  };
+  const pushBytes = (b: Uint8Array) => {
+    chunks.push(b);
+    offset += b.length;
+  };
+
+  pushStr('%PDF-1.4\n');
+  const n = jpegPages.length;
+  const totalObjs = 2 + n * 3;
+
+  offsets[1] = offset;
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  const kidsRefs = jpegPages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+  offsets[2] = offset;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${n} >>\nendobj\n`);
+
+  const pageW = 595.28;
+  const pageH = 841.89;
+
+  for (let i = 0; i < n; i++) {
+    const pageObj = 3 + i * 3;
+    const contentObj = 4 + i * 3;
+    const imgObj = 5 + i * 3;
+    const p = jpegPages[i];
+
+    offsets[pageObj] = offset;
+    pushStr(
