@@ -42,6 +42,12 @@ function pluralLikes(n: number): string {
   return 'лайков';
 }
 
+function resolvePoemAuthorName(p: Poem): string {
+  if (!p.author) return `Автор работы №${p.number}`;
+  const full = [p.author.first_name, p.author.last_name].filter(Boolean).join(' ').trim();
+  return full || `Участник id${p.author.vk_id}`;
+}
+
 export function WinnersBlock({
   poems,
   game,
@@ -58,16 +64,30 @@ export function WinnersBlock({
 
   const isKids = Boolean(isKidsContest || (game && 'is_kids_contest' in game && game.is_kids_contest));
 
-  const allDiplomaItems = winners.flatMap((w) =>
-    w.poems.map((p) => ({
-      place: w.place,
-      likes: w.likes,
-      poem: p,
-      authorName: p.author
-        ? [p.author.first_name, p.author.last_name].filter(Boolean).join(' ') || `Участник id${p.author.vk_id}`
-        : `Автор работы №${p.number}`,
-    }))
+  const winnerPoemIds = new Set<string>();
+  const winnerItems = winners.flatMap((w) =>
+    w.poems.map((p) => {
+      winnerPoemIds.add(p.id);
+      return {
+        place: w.place,
+        likes: w.likes,
+        poem: p,
+        authorName: resolvePoemAuthorName(p),
+      };
+    })
   );
+
+  const participantItems = [...poems]
+    .filter((p) => !winnerPoemIds.has(p.id))
+    .sort((a, b) => b.likes_count - a.likes_count || a.number - b.number)
+    .map((p) => ({
+      place: 0,
+      likes: p.likes_count,
+      poem: p,
+      authorName: resolvePoemAuthorName(p),
+    }));
+
+  const allDiplomaItems = [...winnerItems, ...participantItems];
 
   return (
     <section className="card animate-fade-up border-amber-300 bg-gradient-to-b from-amber-50 to-white p-5">
