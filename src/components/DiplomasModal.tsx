@@ -218,3 +218,95 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                   <button
                     type="button"
                     onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, it.place >= 1 && it.place <= 3])))}
+                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-stone-200 hover:bg-amber-50"
+                  >
+                    1–3 места
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, false])))}
+                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-stone-500 ring-1 ring-stone-200 hover:bg-stone-100"
+                  >
+                    Снять
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                {items.map((item) => {
+                  const checked = selectedIds[item.poem.id] !== false;
+                  const isPrize = item.place >= 1 && item.place <= 3;
+                  return (
+                    <div key={item.poem.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setSelectedIds((p) => ({ ...p, [item.poem.id]: !checked }))}
+                        className="h-4 w-4 shrink-0 accent-emerald-700"
+                      />
+                      <span
+                        className={`font-ui w-16 shrink-0 rounded-md px-1.5 py-1 text-center text-[10px] font-bold ${
+                          isPrize ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'
+                        }`}
+                      >
+                        {isPrize ? `${item.place} место` : 'Участник'}
+                      </span>
+                      <input
+                        type="text"
+                        value={editedNames[item.poem.id] ?? item.authorName}
+                        onChange={(e) => setEditedNames((p) => ({ ...p, [item.poem.id]: e.target.value }))}
+                        disabled={!checked}
+                        maxLength={100}
+                        className="input bg-white py-1 text-xs disabled:opacity-50"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
+              {customTitle.trim() && (
+                <p className="font-ui text-[10px] font-semibold uppercase tracking-wider text-stone-600">
+                  {customTitle.trim()}
+                </p>
+              )}
+              <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
+              <span className="mt-2 inline-block rounded-full border border-amber-600 bg-amber-100 px-3 py-0.5 font-ui text-[11px] font-bold text-amber-900">
+                {previewItem && previewItem.place >= 1 && previewItem.place <= 3
+                  ? `${previewItem.place} МЕСТО`
+                  : 'УЧАСТНИК'}
+              </span>
+              {previewItem && (
+                <div className="mt-3">
+                  <p className="font-serif text-base font-bold text-emerald-950">{previewAuthorName}</p>
+                  <p className="font-ui mt-1 text-xs text-stone-600">
+                    {game?.theme ? `За участие в конкурсе «${game.theme}»` : 'За победу в творческом конкурсе'}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Открыто бесплатно для всех участников и организаторов</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleGenerate()}
+                disabled={busy || selectedCount === 0}
+                className="btn-primary w-full justify-center py-2.5 text-xs"
+              >
+                <Download className="h-4 w-4" />
+                <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default DiplomasModal;
