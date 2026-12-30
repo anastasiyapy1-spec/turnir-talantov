@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp, Flag, Heart, MessageSquareOff, PenLine, Send, Share2, Shield, Sparkles, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import bridge from '@vkontakte/vk-bridge';
-import { addReview, claimShareBoost, deletePoem, deleteReview, reportWork, toggleLike } from '@/lib/api';
+import { addReview, claimShareBoost, createYookassaPayment, deletePoem, deleteReview, reportWork, toggleLike } from '@/lib/api';
 import { buildShareText, formatMsk, medalForPlace, phaseOfGame } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
 import { checkIsGroupMember, shareResult } from '@/lib/vk';
@@ -79,6 +79,7 @@ export function PoemCard({
   const phase = readOnly ? 'results' : phaseOfGame(game, Date.now());
   const terms = termsFor(game.format);
   const [liking, setLiking] = useState(false);
+  const [superVoting, setSuperVoting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [reviewBody, setReviewBody] = useState('');
   const [sendingReview, setSendingReview] = useState(false);
@@ -129,11 +130,30 @@ export function PoemCard({
     }
   };
 
+  const handleSuperVote = async () => {
+    if (!canVote || superVoting) return;
+    setSuperVoting(true);
+    try {
+      const payUrl = await createYookassaPayment({
+        userVkId: user.vk_id,
+        workId: poem.id,
+        itemType: 'super_vote',
+        amount: 49,
+        description: `Супер-голос (+5 баллов) за работу №${poem.number}`,
+      });
+      window.location.href = payUrl;
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Ошибка перехода к оплате');
+      setSuperVoting(false);
+    }
+  };
+
   const handleBoostShare = async () => {
     if (boosting) return;
     setBoosting(true);
     try {
-      const link = `https://vk.com/app${import.meta.env.VITE_VK_APP_ID || ''}#group=${groupId}`;
+      const appSlug = 'app' + (import.meta.env.VITE_VK_APP_ID || '');
+      const link = `https://vk.com/${appSlug}#group=${groupId}`;
       await bridge.send('VKWebAppShare', { link });
       if (!poem.share_boost_claimed) {
         const claimed = await claimShareBoost(poem.id, user.vk_id);
@@ -353,6 +373,18 @@ export function PoemCard({
               <Heart className={`h-4 w-4 ${poem.liked_by_me ? 'fill-current' : ''}`} />
               {canVote ? (poem.liked_by_me ? 'Ваш голос' : 'Голосовать') : poem.likes_count}
             </button>
+
+            {canVote && (
+              <button
+                type="button"
+                onClick={handleSuperVote}
+                disabled={superVoting}
+                className="font-ui inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:from-amber-600 hover:to-yellow-600 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {superVoting ? 'Переход…' : 'Супер-голос +5 (49 ₽)'}
+              </button>
+            )}
 
             {showVoters && (
               <button
