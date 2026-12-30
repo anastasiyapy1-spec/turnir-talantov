@@ -57,6 +57,7 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
   const [generatedList, setGeneratedList] = useState<GeneratedDiploma[]>([]);
   const [videoBusy, setVideoBusy] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
   const handleGenerateTrailer = async () => {
     if (videoBusy || items.length === 0) return;
@@ -70,15 +71,11 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
         poems: items.map((it) => it.poem),
         onProgress: (p) => setVideoProgress(p),
       });
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Клип_Турнир_Талантов_выпуск_${game?.number || 1}.webm`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      onNotify?.('Видеоклип 9:16 готов и сохранён! Загружайте в Сторис или VK Клипы.');
+      setVideoUrl(url);
+      onNotify?.('Видеоклип готов! Смотрите ниже или сохраните себе.');
+
     } catch {
       onNotify?.('Не удалось записать видео на этом устройстве. Попробуйте в браузере Chrome или Яндекс.');
     } finally {
@@ -344,6 +341,24 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                     {videoBusy
                       ? `Монтируем клип… ${videoProgress}%`
                       : 'Скачать видеоклип турнира 9:16 (бесплатно)'}
+                                    {videoUrl && (
+                  <div className="space-y-2 rounded-xl border border-emerald-200 bg-stone-900 p-2.5 text-center">
+                    <video
+                      src={videoUrl}
+                      controls
+                      playsInline
+                      className="mx-auto max-h-72 rounded-lg"
+                    />
+                    <a
+                      href={videoUrl}
+                      download={`Клип_Турнир_Талантов_выпуск_${game?.number || 1}.webm`}
+                      className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Сохранить видеофайл на устройство
+                    </a>
+                  </div>
+                )}
                   </span>
                 </button>
 
