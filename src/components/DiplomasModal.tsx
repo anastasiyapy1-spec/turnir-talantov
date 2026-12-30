@@ -1,6 +1,7 @@
-import { ArrowLeft, CheckCircle2, Download, FileText, Pencil, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, FileText, Film, Pencil, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
+import { generateContestTrailerVideo } from '@/lib/trailerCanvas';
 import { formatMsk } from '@/lib/phase';
 import type { ArchiveGame, Game, Poem } from '@/lib/types';
 
@@ -53,7 +54,36 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [generatedList, setGeneratedList] = useState<GeneratedDiploma[]>([]);
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
 
+  const handleGenerateTrailer = async () => {
+    if (videoBusy || items.length === 0) return;
+    setVideoBusy(true);
+    setVideoProgress(0);
+    try {
+      const blob = await generateContestTrailerVideo({
+        gameTheme: game?.theme || customTitle || 'Творческий турнир',
+        gameNumber: game?.number || 1,
+        isKids,
+        poems: items.map((it) => it.poem),
+        onProgress: (p) => setVideoProgress(p),
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Клип_Турнир_Талантов_выпуск_${game?.number || 1}.webm`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      onNotify?.('Видеоклип 9:16 готов и сохранён! Загружайте в Сторис или VK Клипы.');
+    } catch {
+      onNotify?.('Не удалось записать видео на этом устройстве. Попробуйте в браузере Chrome или Яндекс.');
+    } finally {
+      setVideoBusy(false);
+    }
+  };
   const handleTitleChange = (val: string) => {
     setCustomTitle(val);
     try {
@@ -130,13 +160,12 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
   const previewAuthorName = previewItem
     ? (editedNames[previewItem.poem.id] ?? previewItem.authorName).trim() || previewItem.authorName
     : '';
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
       <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-semibold text-stone-900">Именные дипломы выпуска</h3>
+            <h3 className="text-lg font-semibold text-stone-900">Именные дипломы и клип выпуска</h3>
             <p className="font-ui mt-0.5 text-xs text-stone-500">
               Комплект А4 для печати — {selectedCount} из {items.length} шт.
             </p>
@@ -192,13 +221,13 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
             <div className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
               <label className="font-ui flex items-center gap-1 text-xs font-medium text-stone-700">
                 <Pencil className="h-3 w-3 text-emerald-700" />
-                Название сообщества / детского сада (запоминается):
+                Название сообщества / площадки (запоминается):
               </label>
               <input
                 type="text"
                 value={customTitle}
                 onChange={(e) => handleTitleChange(e.target.value)}
-                placeholder="Например: Группа «Котята» д/с «Наш малыш»"
+                placeholder="Например: Клуб «Золотые руки» или Группа «Котята»"
                 maxLength={140}
                 className="input bg-white text-xs"
               />
@@ -301,6 +330,35 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                 <Download className="h-4 w-4" />
                 <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
               </button>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 border-t border-stone-200 pt-3">
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateTrailer()}
+                  disabled={videoBusy || items.length === 0}
+                  className="btn-secondary w-full justify-center border-emerald-300 bg-emerald-50/70 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                >
+                  <Film className="h-4 w-4 text-emerald-700" />
+                  <span>
+                    {videoBusy
+                      ? `Монтируем клип… ${videoProgress}%`
+                      : 'Скачать видеоклип турнира 9:16 (бесплатно)'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNotify?.(
+                      'VIP-клип с именной песней нейросети (249 ₽): напишите нам в Поддержку с номером выпуска — подготовим персональный гимн за 15 минут!'
+                    )
+                  }
+                  className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:from-amber-600 hover:to-orange-600"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Заказать VIP-клип с именной песней (249 ₽)</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
