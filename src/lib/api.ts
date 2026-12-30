@@ -516,3 +516,47 @@ export const superAdminResolveTicket = (vkId: string, ticketId: string, reply: s
 
 export const setNotificationSubscription = (vkId: string, enabled: boolean) =>
   rpc('set_notification_subscription', { p_vk_id: vkId, p_enabled: enabled }, 'Не удалось обновить подписку на уведомления');
+// --- НОВЫЕ ФУНКЦИИ МАСТЕР-ПЛАНА 2.0 (Storage 150 КБ, Вирусный буст, Жалобы) ---
+
+export async function uploadWorkImageToStorage(
+  vkId: string,
+  dataUrl: string
+): Promise<string> {
+  // Преобразуем сжатый DataURL в компактный JPEG-файл (до ~150 КБ)
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+
+  const fileName = `${vkId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('works-media')
+    .upload(fileName, blob, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error('Не удалось загрузить фото в хранилище: ' + uploadError.message);
+  }
+
+  const { data } = supabase.storage.from('works-media').getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
+export const claimShareBoost = (workId: string, userVkId: string) =>
+  rpc<boolean>(
+    'claim_share_boost',
+    { p_work_id: workId, p_user_vk_id: userVkId },
+    'Не удалось начислить бонус за репост'
+  );
+
+export async function reportWork(workId: string, reporterVkId: string, reason: string = 'spam') {
+  const { error } = await supabase.from('work_reports').insert({
+    work_id: workId,
+    reporter_vk_id: reporterVkId,
+    reason,
+  });
+  if (error && !error.message.includes('duplicate')) {
+    throw new Error('Не удалось отправить жалобу');
+  }
+}
