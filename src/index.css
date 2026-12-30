@@ -5,14 +5,14 @@
 @layer base {
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background: radial-gradient(circle at top left, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);
+    background: radial-gradient(circle at top left, #f8fafc 0%, #eff6ff 45%, #f1f5f9 100%);
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, .font-ui {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -25,24 +25,51 @@
 
 /* Современные Bento-карточки со стеклянным эффектом */
 .card {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 1.25rem;
-  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(203, 213, 225, 0.8);
+  border-radius: 1.35rem;
+  box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.08);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+/* Фирменный неоновый Hero-баннер Арены (всегда сочный и контрастный) */
+.cyber-hero {
+  background: linear-gradient(135deg, #064e3b 0%, #0f172a 48%, #311042 100%) !important;
+  border: 1px solid rgba(52, 211, 153, 0.45) !important;
+  box-shadow: 0 0 32px -6px rgba(16, 185, 129, 0.35), 0 16px 36px -12px rgba(15, 23, 42, 0.65) !important;
+  color: #ffffff !important;
+}
+
+/* Таблетки 8 тематических хабов */
+.hub-pill {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+}
+
+.hub-pill:hover {
+  background: #f1f5f9;
+  border-color: #10b981;
+}
+
+.hub-pill-active {
+  background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%) !important;
+  border-color: transparent !important;
+  color: #042f2e !important;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.5) !important;
 }
 
 .btn-primary {
   font-family: 'Inter', sans-serif;
-  font-weight: 600;
-  background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
-  color: #ffffff;
-  border-radius: 0.875rem;
-  padding: 0.65rem 1.2rem;
-  box-shadow: 0 4px 14px -2px rgba(5, 150, 105, 0.35);
-  transition: all 160ms ease;
+  font-weight: 700;
+  background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
+  color: #022c22;
+  border-radius: 0.95rem;
+  padding: 0.7rem 1.25rem;
+  box-shadow: 0 0 22px -4px rgba(16, 185, 129, 0.55);
+  transition: all 180ms ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -50,9 +77,8 @@
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #047857 0%, #0f766e 100%);
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px -2px rgba(5, 150, 105, 0.45);
+  box-shadow: 0 0 28px -2px rgba(6, 182, 212, 0.7);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -66,13 +92,13 @@
 
 .btn-secondary {
   font-family: 'Inter', sans-serif;
-  font-weight: 500;
-  background: rgba(248, 250, 252, 0.9);
+  font-weight: 600;
+  background: rgba(248, 250, 252, 0.95);
   color: #1e293b;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.875rem;
-  padding: 0.55rem 1rem;
-  transition: all 150ms ease;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.95rem;
+  padding: 0.6rem 1rem;
+  transition: all 160ms ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -81,7 +107,7 @@
 
 .btn-secondary:hover:not(:disabled) {
   background-color: #f1f5f9;
-  border-color: #cbd5e1;
+  border-color: #94a3b8;
 }
 
 .btn-secondary:disabled {
@@ -91,11 +117,11 @@
 
 .btn-danger {
   font-family: 'Inter', sans-serif;
-  font-weight: 500;
+  font-weight: 600;
   background-color: #fef2f2;
   color: #dc2626;
   border: 1px solid #fecaca;
-  border-radius: 0.875rem;
+  border-radius: 0.95rem;
   padding: 0.5rem 0.9rem;
   transition: background-color 150ms ease;
   display: inline-flex;
@@ -103,14 +129,10 @@
   gap: 0.4rem;
 }
 
-.btn-danger:hover:not(:disabled) {
-  background-color: #fee2e2;
-}
-
 .input {
   font-family: 'Inter', sans-serif;
   width: 100%;
-  border-radius: 0.875rem;
+  border-radius: 0.95rem;
   border: 1px solid #cbd5e1;
   background-color: rgba(255, 255, 255, 0.95);
   padding: 0.65rem 0.9rem;
@@ -122,7 +144,7 @@
 .input:focus {
   outline: none;
   border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
 @keyframes fadeUp {
@@ -140,26 +162,48 @@
   animation: fadeUp 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Тёмная тема: Ультрасовременная «Кибер-сцена» */
+/* УЛЬТРАСОВРЕМЕННАЯ ТЁМНАЯ ТЕМА: «КИБЕР-СЦЕНА» */
 html.dark body,
 html.dark .bg-stone-50 {
-  background: radial-gradient(circle at 20% 0%, #1e1b4b 0%, #090d16 45%, #05070c 100%) !important;
+  background: radial-gradient(circle at 15% 0%, #2e1065 0%, #090d16 42%, #030712 100%) !important;
   color: #f8fafc !important;
+}
+
+html.dark header.bg-white\/95 {
+  background: rgba(9, 13, 22, 0.82) !important;
+  border-bottom-color: rgba(139, 92, 246, 0.28) !important;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45) !important;
 }
 
 html.dark .bg-white,
 html.dark .bg-white\/95,
 html.dark .card {
-  background: rgba(17, 24, 39, 0.78) !important;
-  backdrop-filter: blur(16px) !important;
-  border-color: rgba(99, 102, 241, 0.22) !important;
-  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.6) !important;
+  background: rgba(15, 23, 42, 0.72) !important;
+  backdrop-filter: blur(18px) !important;
+  border: 1px solid rgba(139, 92, 246, 0.28) !important;
+  box-shadow: 0 0 24px -8px rgba(139, 92, 246, 0.28), 0 14px 32px -10px rgba(0, 0, 0, 0.7) !important;
   color: #f8fafc !important;
+}
+
+html.dark .card:hover {
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  box-shadow: 0 0 28px -6px rgba(16, 185, 129, 0.35), 0 16px 36px -10px rgba(0, 0, 0, 0.8) !important;
+}
+
+html.dark .hub-pill {
+  background: rgba(30, 41, 59, 0.85) !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .hub-pill:hover {
+  background: rgba(51, 65, 85, 0.95) !important;
+  border-color: #34d399 !important;
 }
 
 html.dark .border-stone-200,
 html.dark .border-stone-100 {
-  border-color: rgba(148, 163, 184, 0.14) !important;
+  border-color: rgba(139, 92, 246, 0.2) !important;
 }
 
 html.dark .text-stone-900,
@@ -178,29 +222,40 @@ html.dark .text-stone-400 {
   color: #94a3b8 !important;
 }
 
+html.dark .text-amber-900,
+html.dark .text-amber-800 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-emerald-900,
+html.dark .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+
 html.dark .bg-stone-100 {
-  background-color: rgba(30, 41, 59, 0.7) !important;
+  background-color: rgba(30, 41, 59, 0.8) !important;
 }
 
 html.dark .btn-secondary {
-  background: rgba(30, 41, 59, 0.85) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-  color: #e2e8f0 !important;
+  background: rgba(30, 41, 59, 0.88) !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+  color: #f1f5f9 !important;
 }
 
 html.dark .btn-secondary:hover:not(:disabled) {
-  background: rgba(51, 65, 85, 0.9) !important;
-  border-color: rgba(129, 140, 248, 0.4) !important;
+  background: rgba(51, 65, 85, 0.95) !important;
+  border-color: #34d399 !important;
+  box-shadow: 0 0 16px -4px rgba(52, 211, 153, 0.4) !important;
 }
 
 html.dark .input {
-  background-color: rgba(15, 23, 42, 0.85) !important;
-  border-color: rgba(148, 163, 184, 0.25) !important;
+  background-color: rgba(15, 23, 42, 0.9) !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
   color: #f8fafc !important;
 }
 
 html.dark .bg-emerald-50 {
-  background-color: rgba(16, 185, 129, 0.16) !important;
+  background-color: rgba(16, 185, 129, 0.18) !important;
   color: #6ee7b7 !important;
 }
 
@@ -208,7 +263,7 @@ html.dark .bg-amber-50,
 html.dark .bg-amber-50\/70,
 html.dark .bg-amber-50\/60,
 html.dark .bg-amber-50\/40 {
-  background-color: rgba(245, 158, 11, 0.14) !important;
+  background-color: rgba(245, 158, 11, 0.16) !important;
 }
 
 /* Детское оформление: Солнечная арена */
@@ -226,15 +281,4 @@ html.theme-sunny .card {
   background-color: #ffffff !important;
   border-color: #fdba74 !important;
   box-shadow: 0 6px 20px -4px rgba(249, 115, 22, 0.14), 0 2px 8px -2px rgba(14, 165, 233, 0.1) !important;
-}
-
-html.theme-sunny .btn-primary {
-  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
-  color: #ffffff !important;
-}
-
-html.theme-sunny .btn-secondary {
-  border-color: #7dd3fc !important;
-  background-color: #f0f9ff !important;
-  color: #0369a1 !important;
 }
