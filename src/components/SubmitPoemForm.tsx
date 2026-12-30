@@ -114,7 +114,6 @@ export function SubmitPoemForm({
     if (!file) return;
     setProcessingImg(true);
     try {
-      // Строгое сжатие до 900px и качества 0.72 (~100-140 КБ) для экономии трафика Supabase
       const compressed = await compressImageFile(file, 900, 0.72);
       setImageData(compressed);
     } catch (err) {
@@ -135,7 +134,6 @@ export function SubmitPoemForm({
     setSaving(true);
     try {
       let finalImageUrl = imageData;
-      // Если картинка новая (base64), загружаем её лёгким файлом в Storage вместо хранения в БД
       if (terms.isVisual && imageData.startsWith('data:image')) {
         finalImageUrl = await uploadWorkImageToStorage(vkId, imageData);
       }
@@ -268,3 +266,10 @@ export function SubmitPoemForm({
             <input
               type="checkbox"
               checked={reviewsDisabled}
+              onChange={(e) => setReviewsDisabled(e.target.checked)}
+              className="h-4 w-4 accent-emerald-800"
+            />
+            Запретить рецензии к этой работе
+          </label>
+        )}
+        <div className="flex gap-2">
