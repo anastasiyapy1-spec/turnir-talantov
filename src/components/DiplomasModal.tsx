@@ -75,7 +75,6 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
       const url = URL.createObjectURL(blob);
       setVideoUrl(url);
       onNotify?.('Видеоклип готов! Смотрите ниже или сохраните себе.');
-
     } catch {
       onNotify?.('Не удалось записать видео на этом устройстве. Попробуйте в браузере Chrome или Яндекс.');
     } finally {
@@ -341,7 +340,10 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                     {videoBusy
                       ? `Монтируем клип… ${videoProgress}%`
                       : 'Скачать видеоклип турнира 9:16 (бесплатно)'}
-                                    {videoUrl && (
+                  </span>
+                </button>
+
+                {videoUrl && (
                   <div className="space-y-2 rounded-xl border border-emerald-200 bg-stone-900 p-2.5 text-center">
                     <video
                       src={videoUrl}
@@ -359,8 +361,6 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                     </a>
                   </div>
                 )}
-                  </span>
-                </button>
 
                 <button
                   type="button"
@@ -377,7 +377,6 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                       onNotify?.('Не удалось открыть оплату. Попробуйте чуть позже.');
                     }
                   }}
-
                   className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:from-amber-600 hover:to-orange-600"
                 >
                   <Sparkles className="h-4 w-4" />
