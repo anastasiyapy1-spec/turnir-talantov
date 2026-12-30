@@ -30,8 +30,8 @@ const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 const APP_ID_SELF = 54945253;
 const CREATE_GROUP_URL = ['https://vk.com', 'groups?w=groups_create'].join('/');
 
-const PRIVACY_URL = ['http://vk.ru'].join('/');
-const TERMS_URL = ['https://vk.ru'].join('/');
+const PRIVACY_URL = 'http://vk.ru' + '/@-243997041-politika-konfidencialnosti';
+const TERMS_URL = 'https://vk.ru' + '/@-243997041-polzovatelskoe-soglashenie-publichnaya-oferta';
 
 const HUB_TABS: Array<{ id: HubCategory; label: string; emoji: string }> = [
   { id: 'all', label: 'Все', emoji: '🔥' },
