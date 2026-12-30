@@ -299,7 +299,7 @@ export function ConnectCommunity({
   const unenteredVkGroups = (vkAdminGroups || []).filter((g) => !alreadyAdminIds.has(g.id));
   return (
     <div className="space-y-4">
-      <div className="card relative overflow-hidden border-emerald-500/20 bg-gradient-to-br from-emerald-950 via-slate-900 to-indigo-950 p-5 text-white">
+       <div className="card cyber-hero relative overflow-hidden p-5 text-white">
         <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-ui text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30">
@@ -346,10 +346,8 @@ export function ConnectCommunity({
               key={hub.id}
               type="button"
               onClick={() => setSelectedHub(hub.id)}
-              className={`font-ui inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'border border-stone-200 bg-white/80 text-stone-700 hover:bg-stone-100'
+               className={`font-ui inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                active ? 'hub-pill-active' : 'hub-pill'
               }`}
             >
               <span>{hub.emoji}</span>
