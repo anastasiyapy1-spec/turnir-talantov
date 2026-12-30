@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Feather,
   FileText,
+  Flame,
   FlaskConical,
   ListFilter,
   Loader2,
@@ -14,6 +15,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Trophy,
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -21,15 +23,27 @@ import { ContestCatalogCard } from '@/components/ContestCatalogCard';
 import { RoleGuidesModal } from '@/components/RoleGuidesModal';
 import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '@/lib/api';
 import { addAppToCommunity, fetchGroupsInfoByIds, fetchMyAdminGroups, type VkAdminGroup } from '@/lib/vk';
+import type { HubCategory } from '@/lib/types';
 
 const SAVED_GROUPS_KEY = 'turnir_connected_groups_v1';
 const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 const APP_ID_SELF = 54945253;
 const CREATE_GROUP_URL = ['https://vk.com', 'groups?w=groups_create'].join('/');
 
-// Ваши ссылки на документы в сообществе ВК:
-const PRIVACY_URL = ['http://vk.ru/@-243997041-politika-konfidencialnosti'].join('/');
-const TERMS_URL = ['https://vk.ru/@-243997041-polzovatelskoe-soglashenie-publichnaya-oferta'].join('/');
+const PRIVACY_URL = ['http://vk.ru'].join('/');
+const TERMS_URL = ['https://vk.ru'].join('/');
+
+const HUB_TABS: Array<{ id: HubCategory; label: string; emoji: string }> = [
+  { id: 'all', label: 'Все', emoji: '🔥' },
+  { id: 'music', label: 'Творчество и музыка', emoji: '🎤' },
+  { id: 'pets', label: 'Битва хвостиков', emoji: '🐾' },
+  { id: 'craft', label: 'Рукоделие и уют', emoji: '🧶' },
+  { id: 'golden_hands', label: 'Золотые руки 50+', emoji: '🌻' },
+  { id: 'sport', label: 'Спорт и ЗОЖ', emoji: '⚡' },
+  { id: 'ai_art', label: 'Нейро-арт и ИИ', emoji: '🤖' },
+  { id: 'business', label: 'Бизнес и мастера', emoji: '💼' },
+  { id: 'kids', label: 'Детские и семейные', emoji: '🎈' },
+];
 
 export function loadSavedGroups(): number[] {
   try {
@@ -102,7 +116,6 @@ interface Props {
   onOpenOnboarding?: () => void;
   onError: (message: string) => void;
 }
-
 export function ConnectCommunity({
   vkId,
   isSuperAdmin,
@@ -121,10 +134,11 @@ export function ConnectCommunity({
   const [groupMeta, setGroupMeta] = useState<Record<number, VkAdminGroup>>({});
   const [savedNames, setSavedNames] = useState<Record<number, string>>(() => loadSavedNames());
 
+  const [selectedHub, setSelectedHub] = useState<HubCategory>('all');
   const [loadingMyGroups, setLoadingMyGroups] = useState(false);
   const [vkAdminGroups, setVkAdminGroups] = useState<VkAdminGroup[] | null>(null);
   const [joinRef, setJoinRef] = useState('');
-  const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>(null);
+  const [openRole, setOpenRole] = useState<'participant' | 'organizer' | null>('participant');
   const [guideRole, setGuideRole] = useState<'participant' | 'organizer' | null>(null);
 
   const [showCustomClubForm, setShowCustomClubForm] = useState(false);
@@ -144,7 +158,9 @@ export function ConnectCommunity({
       setMyItems(mine);
       setPublicItems(pub);
 
-      const allIds = [...mine.map((x) => x.vk_group_id), ...pub.map((x) => x.vk_group_id)].filter((id) => id < 800000000);
+      const allIds = [...mine.map((x) => x.vk_group_id), ...pub.map((x) => x.vk_group_id)].filter(
+        (id) => typeof id === 'number' && id > 0 && id < 800000000
+      );
       if (allIds.length > 0) {
         const fetched = await fetchGroupsInfoByIds(allIds);
         if (Object.keys(fetched).length > 0) {
@@ -166,6 +182,25 @@ export function ConnectCommunity({
 
   const adminItems = myItems.filter((item) => item.role === 'admin');
   const participantItems = myItems.filter((item) => item.role !== 'admin');
+
+  const matchesHub = (item: CommunityCatalogItem) => {
+    if (selectedHub === 'all') return true;
+    const fmt = item.format || '';
+    const theme = (item.last_game?.theme || '').toLowerCase();
+    if (selectedHub === 'music') return fmt === 'music' || fmt === 'audio' || fmt === 'song_lyrics' || fmt === 'poetry';
+    if (selectedHub === 'pets') return theme.includes('хвост') || theme.includes('питом') || theme.includes('кот') || theme.includes('собак');
+    if (selectedHub === 'craft') return fmt === 'craft' || fmt === 'creative' || theme.includes('рукодел') || theme.includes('уют');
+    if (selectedHub === 'golden_hands') return theme.includes('дач') || theme.includes('урожа') || theme.includes('рецепт') || theme.includes('рук');
+    if (selectedHub === 'sport') return fmt === 'sport' || theme.includes('спорт') || theme.includes('марафон') || theme.includes('шаг');
+    if (selectedHub === 'ai_art') return fmt === 'ai_art' || fmt === 'photo' || theme.includes('нейро') || theme.includes('ии');
+    if (selectedHub === 'business') return fmt === 'business' || theme.includes('мастер') || theme.includes('бизнес');
+    if (selectedHub === 'kids') return theme.includes('дет') || theme.includes('сад') || theme.includes('класс') || theme.includes('школ');
+    return true;
+  };
+
+  const filteredPublicItems = publicItems.filter(matchesHub);
+  const filteredParticipantItems = participantItems.filter(matchesHub);
+
   const handleSelectGroup = async () => {
     if (connecting) return;
     setConnecting(true);
@@ -262,48 +297,88 @@ export function ConnectCommunity({
 
   const alreadyAdminIds = new Set(adminItems.map((i) => i.vk_group_id));
   const unenteredVkGroups = (vkAdminGroups || []).filter((g) => !alreadyAdminIds.has(g.id));
-
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => setGuideRole('participant')}
-          className="btn-secondary justify-center py-2 text-[11px]"
-        >
-          <BookOpen className="h-3.5 w-3.5 text-emerald-700" />
-          <span>Участникам: как играть</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setGuideRole('organizer')}
-          className="btn-secondary justify-center py-2 text-[11px]"
-        >
-          <BookOpen className="h-3.5 w-3.5 text-amber-700" />
-          <span>Организаторам: старт</span>
-        </button>
+      <div className="card relative overflow-hidden border-emerald-500/20 bg-gradient-to-br from-emerald-950 via-slate-900 to-indigo-950 p-5 text-white">
+        <div className="relative z-10 flex items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-ui text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30">
+              <Flame className="h-3.5 w-3.5 text-amber-400" />
+              Арена талантов и баттлов
+            </span>
+            <h2 className="font-ui text-lg font-bold leading-snug text-white">
+              Побеждай в турнирах или запусти свой за 1 минуту
+            </h2>
+            <p className="font-ui text-xs text-slate-300">
+              Честное голосование, авто-дипломы, видеоклипы и живые клубы без лишней рутины.
+            </p>
+          </div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg">
+            <Trophy className="h-6 w-6" />
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setGuideRole('participant')}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 font-ui text-[11px] font-medium text-white backdrop-blur-xs transition hover:bg-white/20"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-emerald-300" />
+            <span>Участникам: как играть</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setGuideRole('organizer')}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 font-ui text-[11px] font-medium text-white backdrop-blur-xs transition hover:bg-white/20"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-amber-300" />
+            <span>Организаторам: старт</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        {HUB_TABS.map((hub) => {
+          const active = selectedHub === hub.id;
+          return (
+            <button
+              key={hub.id}
+              type="button"
+              onClick={() => setSelectedHub(hub.id)}
+              className={`font-ui inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'border border-stone-200 bg-white/80 text-stone-700 hover:bg-stone-100'
+              }`}
+            >
+              <span>{hub.emoji}</span>
+              <span>{hub.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="card overflow-hidden border-emerald-200">
         <button
           type="button"
           onClick={() => toggleRole('participant')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50/50"
         >
           <span className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-xs">
               <Users className="h-5 w-5" />
             </span>
             <span>
               <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-                <span>Для участников</span>
-                {participantItems.length > 0 && (
+                <span>Витрина турниров</span>
+                {participantItems.length + publicItems.length > 0 && (
                   <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
-                    {participantItems.length}
+                    {participantItems.length + publicItems.length}
                   </span>
                 )}
               </span>
-              <span className="font-ui block text-xs text-stone-500">Мои конкурсы, открытые конкурсы и вход по ссылке</span>
+              <span className="font-ui block text-xs text-stone-500">Мои конкурсы, открытые баттлы и вход по ссылке</span>
             </span>
           </span>
           {openRole === 'participant' ? (
@@ -316,15 +391,18 @@ export function ConnectCommunity({
         {openRole === 'participant' && (
           <div className="space-y-4 border-t border-stone-100 p-5">
             {loadingCatalog ? (
-              <p className="font-ui text-center text-xs text-stone-400">Загружаем конкурсы…</p>
+              <div className="flex items-center justify-center gap-2 py-4 font-ui text-xs text-stone-400">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                <span>Загружаем активные турниры…</span>
+              </div>
             ) : (
               <div className="space-y-4">
-                {participantItems.length > 0 && (
+                {filteredParticipantItems.length > 0 && (
                   <div className="space-y-2.5">
-                    <p className="font-ui text-xs font-semibold uppercase tracking-wide text-emerald-900">
-                      Мои конкурсы ({participantItems.length})
+                    <p className="font-ui text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                      Мои конкурсы ({filteredParticipantItems.length})
                     </p>
-                    {participantItems.map((item) => (
+                    {filteredParticipantItems.map((item) => (
                       <ContestCatalogCard
                         key={item.vk_group_id}
                         item={item}
@@ -342,13 +420,13 @@ export function ConnectCommunity({
                   </div>
                 )}
 
-                {publicItems.length > 0 && (
+                {filteredPublicItems.length > 0 && (
                   <div className="space-y-2.5">
-                    <p className="font-ui flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-                      <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                      <span>Открытые конкурсы ({publicItems.length})</span>
+                    <p className="font-ui flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-600">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Открытые баттлы ({filteredPublicItems.length})</span>
                     </p>
-                    {publicItems.map((item) => (
+                    {filteredPublicItems.map((item) => (
                       <ContestCatalogCard
                         key={item.vk_group_id}
                         item={item}
@@ -356,7 +434,7 @@ export function ConnectCommunity({
                         savedName={savedNames[item.vk_group_id]}
                         asAdmin={false}
                         showLeave={false}
-                        actionLabel="Присоединиться к конкурсу"
+                        actionLabel="Участвовать в турнире"
                         isOpening={openingId === item.vk_group_id}
                         isLeaving={false}
                         onOpen={(id, adm, ttl) => void handleOpenGroup(id, adm, ttl)}
@@ -366,10 +444,21 @@ export function ConnectCommunity({
                   </div>
                 )}
 
-                {participantItems.length === 0 && publicItems.length === 0 && (
-                  <p className="font-ui rounded-xl bg-stone-50 p-3 text-center text-xs text-stone-500">
-                    У вас пока нет активных конкурсов. Перейдите по ссылке из приглашения организатора или вставьте её ниже.
-                  </p>
+                {filteredParticipantItems.length === 0 && filteredPublicItems.length === 0 && (
+                  <div className="space-y-2 rounded-xl bg-stone-50 p-3.5 text-center">
+                    <p className="font-ui text-xs text-stone-500">
+                      {selectedHub === 'all'
+                        ? 'Пока нет активных турниров в списке. Войдите по ссылке-приглашению ниже или создайте свой конкурс!'
+                        : 'В этой категории пока нет активных баттлов — выберите «Все» или запустите свой!'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void loadCatalog()}
+                      className="font-ui text-xs font-semibold text-emerald-700 underline"
+                    >
+                      Обновить список
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -405,15 +494,15 @@ export function ConnectCommunity({
         <button
           type="button"
           onClick={() => toggleRole('organizer')}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50"
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-stone-50/50"
         >
           <span className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
               <Feather className="h-5 w-5" />
             </span>
             <span>
               <span className="font-ui flex items-center gap-2 text-base font-semibold text-stone-900">
-                <span>Для организаторов</span>
+                <span>Кабинет организатора</span>
                 {adminItems.length > 0 && (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                     {adminItems.length}
@@ -421,7 +510,7 @@ export function ConnectCommunity({
                 )}
               </span>
               <span className="font-ui block text-xs text-stone-500">
-                Мои площадки, запуск конкурсов и клубов без группы ВК
+                Мои площадки, запуск турниров и клубов без группы ВК
               </span>
             </span>
           </span>
@@ -464,17 +553,17 @@ export function ConnectCommunity({
                 className="btn-primary w-full py-3 text-sm"
               >
                 <Sparkles className="h-4 w-4" />
-                <span>Создать клуб / класс / группу (без сообщества ВК)</span>
+                <span>Создать клуб / турнир (без сообщества ВК)</span>
               </button>
             ) : (
               <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
                 <p className="font-ui text-xs font-semibold text-emerald-950">
-                  Название вашего клуба, класса или группы
+                  Название вашего клуба, сообщества или студии
                 </p>
                 <input
                   value={customClubTitle}
                   onChange={(e) => setCustomClubTitle(e.target.value)}
-                  placeholder="Например: группа «Котята», д/с №15 или 3 «Б» класс"
+                  placeholder="Например: Битва фотографов, Клуб «Золотые руки» или 3 «Б»"
                   maxLength={100}
                   className="input bg-white text-xs"
                 />
