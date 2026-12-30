@@ -560,3 +560,27 @@ export async function reportWork(workId: string, reporterVkId: string, reason: s
     throw new Error('Не удалось отправить жалобу');
   }
 }
+export async function createYookassaPayment(params: {
+  userVkId: string;
+  workId?: string;
+  itemType: 'super_vote' | 'vip_clip' | 'premium_diploma' | 'sub_pro' | 'family_sub';
+  amount: number;
+  description: string;
+}): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('swift-handler', {
+    body: {
+      user_vk_id: params.userVkId,
+      work_id: params.workId ?? null,
+      item_type: params.itemType,
+      amount: params.amount,
+      description: params.description,
+      return_url: window.location.href,
+    },
+  });
+
+  if (error || !data?.confirmation_url) {
+    throw new Error('Не удалось сформировать ссылку на оплату ЮKassa');
+  }
+
+  return data.confirmation_url as string;
+}
