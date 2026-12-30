@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, PenLine, Send, Trash2 } from 'lucide-react';
-import { submitPoem, updatePoem } from '@/lib/api';
+import bridge from '@vkontakte/vk-bridge';
+import { Camera, CheckCircle2, ImagePlus, Loader2, PenLine, Send, Share2, Sparkles, Trash2 } from 'lucide-react';
+import { submitPoem, updatePoem, uploadWorkImageToStorage } from '@/lib/api';
 import { termsFor } from '@/lib/terms';
 import { compressImageFile, encodeGameTheme, parseGameTheme } from '@/lib/themeImage';
 import type { ContestFormat } from '@/lib/types';
@@ -47,7 +48,56 @@ export function SubmitPoemForm({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const [reviewsDisabled, setReviewsDisabled] = useState(editing?.reviewsDisabled ?? defaultReviewsDisabled);
   const [saving, setSaving] = useState(false);
+  const [justSubmitted, setJustSubmitted] = useState(false);
+  const [sharedDone, setSharedDone] = useState(false);
   const remaining = maxPerAuthor - myCount;
+
+  if (justSubmitted) {
+    const shareUrl = `https://vk.com{import.meta.env.VITE_VK_APP_ID || ''}#group=${groupId}`;
+    const handleViralShare = async () => {
+      try {
+        await bridge.send('VKWebAppShare', { link: shareUrl });
+        setSharedDone(true);
+      } catch {
+        // Пользователь закрыл окно репоста
+      }
+    };
+
+    return (
+      <div className="card space-y-4 border-emerald-300 bg-gradient-to-b from-emerald-50/70 to-white p-5 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+          <CheckCircle2 className="h-7 w-7" />
+        </div>
+        <div className="space-y-1">
+          <h3 className="font-ui text-base font-bold text-stone-900">Работа принята на турнир!</h3>
+          <p className="font-ui text-xs text-stone-600">
+            Поделитесь ссылкой с друзьями или в чатах — первые голоса выведут вашу работу в ТОП!
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleViralShare()}
+          className="btn-primary w-full justify-center gap-2 py-3 text-sm shadow-sm"
+        >
+          <Share2 className="h-4 w-4" />
+          {sharedDone ? 'Ссылка отправлена! Позвать ещё друзей' : 'Поделиться и позвать друзей'}
+          <Sparkles className="h-4 w-4 text-amber-300" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setJustSubmitted(false);
+            onSubmitted();
+          }}
+          className="btn-secondary w-full justify-center text-xs"
+        >
+          Перейти к списку работ
+        </button>
+      </div>
+    );
+  }
 
   if (!editing && remaining <= 0) {
     return (
@@ -64,7 +114,8 @@ export function SubmitPoemForm({
     if (!file) return;
     setProcessingImg(true);
     try {
-      const compressed = await compressImageFile(file, 1000, 0.8);
+      // Строгое сжатие до 900px и качества 0.72 (~100-140 КБ) для экономии трафика Supabase
+      const compressed = await compressImageFile(file, 900, 0.72);
       setImageData(compressed);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Не удалось прикрепить изображение');
@@ -83,13 +134,23 @@ export function SubmitPoemForm({
     if (!canSave) return;
     setSaving(true);
     try {
-      const finalBody = terms.isVisual ? encodeGameTheme(body.trim() || ' ', imageData) : body.trim();
+      let finalImageUrl = imageData;
+      // Если картинка новая (base64), загружаем её лёгким файлом в Storage вместо хранения в БД
+      if (terms.isVisual && imageData.startsWith('data:image')) {
+        finalImageUrl = await uploadWorkImageToStorage(vkId, imageData);
+      }
+
+      const finalBody = terms.isVisual ? encodeGameTheme(body.trim() || ' ', finalImageUrl) : body.trim();
       if (editing) {
         await updatePoem(vkId, groupId, editing.poemId, title.trim(), finalBody, allowDisableReviews ? reviewsDisabled : null);
+        onSubmitted();
       } else {
         await submitPoem(vkId, groupId, title.trim(), finalBody, allowDisableReviews && reviewsDisabled);
+        setTitle('');
+        setBody('');
+        setImageData('');
+        setJustSubmitted(true);
       }
-      onSubmitted();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка отправки');
     } finally {
@@ -165,7 +226,7 @@ export function SubmitPoemForm({
               </div>
             ) : (
               <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-                <img src={imageData} alt="Предпросмотр работы" className="mx-auto max-h-72 rounded-lg object-contain" />
+                <img src={imageData} alt="Предпросмотр работы" loading="lazy" className="mx-auto max-h-72 rounded-lg object-contain" />
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -207,24 +268,3 @@ export function SubmitPoemForm({
             <input
               type="checkbox"
               checked={reviewsDisabled}
-              onChange={(e) => setReviewsDisabled(e.target.checked)}
-              className="h-4 w-4 accent-emerald-800"
-            />
-            Запретить рецензии к этой работе
-          </label>
-        )}
-        <div className="flex gap-2">
-          <button onClick={handleSubmit} disabled={!canSave} className="btn-primary flex-1">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            {editing ? 'Сохранить' : 'Отправить на конкурс'}
-          </button>
-          {editing && onCancelEdit && (
-            <button onClick={onCancelEdit} className="btn-secondary" disabled={saving}>
-              Отмена
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
