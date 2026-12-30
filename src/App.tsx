@@ -1167,4 +1167,10 @@ export function App() {
        )}
      </nav>
    )}
+      </main>
+    </div>
+  );
+}
+
+export default App;
 
