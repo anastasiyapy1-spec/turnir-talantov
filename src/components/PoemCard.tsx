@@ -133,7 +133,7 @@ export function PoemCard({
     if (boosting) return;
     setBoosting(true);
     try {
-      const link = `https://vk.com{import.meta.env.VITE_VK_APP_ID || ''}#group=${groupId}`;
+      const link = `https://vk.com/app${import.meta.env.VITE_VK_APP_ID || ''}#group=${groupId}`;
       await bridge.send('VKWebAppShare', { link });
       if (!poem.share_boost_claimed) {
         const claimed = await claimShareBoost(poem.id, user.vk_id);
