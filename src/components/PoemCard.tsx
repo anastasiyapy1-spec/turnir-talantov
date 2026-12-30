@@ -1,11 +1,11 @@
-import { ChevronDown, ChevronUp, Heart, MessageSquareOff, PenLine, Send, Share2, Shield, Trash2, Users } from 'lucide-react';
+import { ChevronDown, ChevronUp, Flag, Heart, MessageSquareOff, PenLine, Send, Share2, Shield, Sparkles, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
-import { addReview, deletePoem, deleteReview, toggleLike } from '@/lib/api';
+import bridge from '@vkontakte/vk-bridge';
+import { addReview, claimShareBoost, deletePoem, deleteReview, reportWork, toggleLike } from '@/lib/api';
 import { buildShareText, formatMsk, medalForPlace, phaseOfGame } from '@/lib/phase';
 import { termsFor } from '@/lib/terms';
-import { checkIsGroupMember } from '@/lib/vk';
+import { checkIsGroupMember, shareResult } from '@/lib/vk';
 import { parseGameTheme } from '@/lib/themeImage';
-import { shareResult } from '@/lib/vk';
 import type { CurrentUser, Game, PersonInfo, Poem } from '@/lib/types';
 
 const MY_REVIEWS_KEY = 'turnir_my_reviews_v1';
@@ -85,8 +85,10 @@ export function PoemCard({
   const [reviewsOpen, setReviewsOpen] = useState(reviewsExpanded ?? false);
   const [votersOpen, setVotersOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [boosting, setBoosting] = useState(false);
+  const [reported, setReported] = useState(false);
+  const [justVotedOffer, setJustVotedOffer] = useState(false);
   const [myReviewIds, setMyReviewIds] = useState<string[]>(() => loadMyReviewIds());
-
   const canVote = !readOnly && phase === 'voting';
   const canModerate = !readOnly && phase !== 'results';
   const reviewsAllowed = !poem.reviews_disabled;
@@ -107,19 +109,54 @@ export function PoemCard({
     if (!canVote || liking) return;
     setLiking(true);
     try {
-          if (!poem.liked_by_me && game.subscribers_only && groupId > 0) {
-      const isMember = await checkIsGroupMember(groupId, user.vk_id);
-      if (!isMember) {
-        onError('Голосовать в этом конкурсе могут только подписчики сообщества ВК. Подпишитесь на группу и попробуйте снова.');
-        return;
+      const wasLiked = poem.liked_by_me;
+      if (!wasLiked && game.subscribers_only && groupId > 0) {
+        const isMember = await checkIsGroupMember(groupId, user.vk_id);
+        if (!isMember) {
+          onError('Голосовать в этом конкурсе могут только подписчики сообщества ВК. Подпишитесь на группу и попробуйте снова.');
+          return;
+        }
       }
-    }
       await toggleLike(user.vk_id, groupId, poem.id);
+      if (!wasLiked && !poem.is_mine) {
+        setJustVotedOffer(true);
+      }
       onChanged();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка');
     } finally {
       setLiking(false);
+    }
+  };
+
+  const handleBoostShare = async () => {
+    if (boosting) return;
+    setBoosting(true);
+    try {
+      const link = `https://vk.com{import.meta.env.VITE_VK_APP_ID || ''}#group=${groupId}`;
+      await bridge.send('VKWebAppShare', { link });
+      if (!poem.share_boost_claimed) {
+        const claimed = await claimShareBoost(poem.id, user.vk_id);
+        if (claimed && onSuccess) {
+          onSuccess('Бонус +5 баллов начислен за приглашение друзей!');
+        }
+        onChanged();
+      }
+    } catch {
+      /* Пользователь отменил репост */
+    } finally {
+      setBoosting(false);
+    }
+  };
+
+  const handleReport = async () => {
+    if (reported || !confirm('Пожаловаться на эту работу как на спам или нарушение правил?')) return;
+    try {
+      await reportWork(poem.id, user.vk_id, 'spam');
+      setReported(true);
+      if (onSuccess) onSuccess('Жалоба принята. При 3 жалобах работа скроется автоматически.');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Ошибка отправки жалобы');
     }
   };
 
@@ -188,6 +225,19 @@ export function PoemCard({
               {terms.yourItem}
             </span>
           )}
+          {!readOnly && !poem.is_mine && (
+            <button
+              onClick={handleReport}
+              disabled={reported}
+              title={reported ? 'Жалоба отправлена' : 'Пожаловаться на работу'}
+              aria-label="Пожаловаться на работу"
+              className={`font-ui inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] transition ${
+                reported ? 'text-amber-600' : 'text-stone-300 hover:bg-amber-50 hover:text-amber-600'
+              }`}
+            >
+              <Flag className="h-3 w-3" />
+            </button>
+          )}
           {canModerate && !poem.is_mine && (
             <button
               onClick={handleDelete}
@@ -203,7 +253,7 @@ export function PoemCard({
         </div>
       </div>
 
-            <div className="px-5 py-4">
+      <div className="px-5 py-4">
         {poem.title && (
           <h3 className="mb-2 text-lg font-semibold leading-tight text-stone-900">{poem.title}</h3>
         )}
@@ -221,6 +271,7 @@ export function PoemCard({
                   <img
                     src={parsedWork.imageUrl}
                     alt={poem.title || `Работа №${poem.number}`}
+                    loading="lazy"
                     className="mx-auto max-h-96 w-full object-contain"
                   />
                 </a>
@@ -230,6 +281,31 @@ export function PoemCard({
           );
         })()}
       </div>
+
+      {!readOnly && poem.is_mine && phase !== 'results' && (
+        <div className="mx-5 mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-ui text-xs text-amber-950">
+              {poem.share_boost_claimed ? (
+                <span className="font-medium text-emerald-800">Бонус +5 баллов активен! Зовите ещё друзей за голосами</span>
+              ) : (
+                <span>
+                  Получите мгновенный старт: <strong>+5 баллов</strong> за репост друзьям!
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleBoostShare}
+              disabled={boosting}
+              className="font-ui inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600 disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {poem.share_boost_claimed ? 'Позвать друзей' : 'Забрать +5 баллов'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {phase === 'results' && poem.author && (
         <div className="mx-5 mb-4 flex items-center gap-3 rounded-xl bg-stone-50 px-4 py-3">
@@ -300,6 +376,22 @@ export function PoemCard({
             )}
           </div>
 
+          {justVotedOffer && canVote && (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+              <span>Ваш голос учтён! А вы уже выставили свою работу на этот турнир?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setJustVotedOffer(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="shrink-0 font-semibold text-emerald-800 underline"
+              >
+                Участвовать
+              </button>
+            </div>
+          )}
+
           {votersOpen && showVoters && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               {poem.liked_by.map((liker) => (
@@ -337,97 +429,3 @@ export function PoemCard({
               placeholder="Анонимная рецензия (до итогов видна только вам)…"
               maxLength={1000}
               disabled={reviewBlockedByBan}
-              className="input flex-1"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleReview();
-              }}
-            />
-            <button
-              onClick={handleReview}
-              disabled={reviewBlockedByBan || !reviewBody.trim() || sendingReview}
-              className="btn-primary shrink-0 px-3"
-              aria-label="Отправить рецензию"
-            >
-              <Send className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!reviewsAllowed && (canVote || phase === 'results' || readOnly) && (
-        <div className="font-ui flex items-center gap-1.5 border-t border-stone-100 px-5 py-2.5 text-xs text-stone-400">
-          <MessageSquareOff className="h-3.5 w-3.5" />
-          Автор запретил рецензии к этой работе
-        </div>
-      )}
-
-      {reviewsVisible && (
-        <div className="border-t border-stone-100">
-          <button
-            onClick={() => setReviewsOpen(!reviewsOpen)}
-            className="font-ui flex w-full items-center justify-between px-5 py-2.5 text-sm text-stone-600 transition hover:bg-stone-50"
-          >
-            <span className="flex items-center gap-1.5">
-              <Shield className="h-3.5 w-3.5 text-stone-400" />
-              {phase === 'voting'
-                ? `Ваши рецензии (${visibleReviews.length}) — видны только вам до итогов`
-                : `Рецензии (${visibleReviews.length})`}
-            </span>
-            {reviewsOpen ? (
-              <ChevronUp className="h-4 w-4 text-stone-400" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-stone-400" />
-            )}
-          </button>
-          {reviewsOpen && (
-            <div className="space-y-2 bg-stone-50/60 px-5 pb-3">
-              {visibleReviews.map((review) => (
-                <div key={review.id} className="rounded-xl bg-white px-3.5 py-2.5">
-                  <p className="text-sm leading-relaxed text-stone-700">{review.body}</p>
-                  <div className="mt-1.5 flex items-center justify-between">
-                    <span className="font-ui flex items-center gap-1 text-xs text-stone-400">
-                      <Shield className="h-3 w-3" />
-                      Анонимно · {formatMsk(review.created_at)}
-                    </span>
-                    {canModerate && (
-                      <button
-                        onClick={async () => {
-                          try {
-                            await deleteReview(user.vk_id, groupId, review.id);
-                            onChanged();
-                          } catch (err) {
-                            onError(err instanceof Error ? err.message : 'Ошибка');
-                          }
-                        }}
-                        className="font-ui text-xs text-red-600 hover:underline"
-                      >
-                        Удалить
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {!readOnly && (poem.is_mine || canModerate) && phase !== 'results' && (
-        <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-2.5">
-          {poem.is_mine && phase === 'submission' && (
-            <button onClick={() => onEdit(poem)} className="btn-secondary px-3 py-1.5 text-xs">
-              <PenLine className="h-3.5 w-3.5" />
-              Редактировать
-            </button>
-          )}
-          {poem.is_mine && (
-            <button onClick={handleDelete} disabled={deleting} className="btn-danger px-3 py-1.5 text-xs">
-              <Trash2 className="h-3.5 w-3.5" />
-              Удалить
-            </button>
-          )}
-        </div>
-      )}
-    </article>
-  );
-}
