@@ -2,6 +2,7 @@ import { ArrowLeft, CheckCircle2, Download, FileText, Film, Pencil, Sparkles, X 
 import { useState } from 'react';
 import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
 import { generateContestTrailerVideo } from '@/lib/trailerCanvas';
+import { createYookassaPayment } from '@/lib/api';
 import { formatMsk } from '@/lib/phase';
 import type { ArchiveGame, Game, Poem } from '@/lib/types';
 
@@ -348,11 +349,20 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
 
                 <button
                   type="button"
-                  onClick={() =>
-                    onNotify?.(
-                      'VIP-клип с именной песней нейросети (249 ₽): напишите нам в Поддержку с номером выпуска — подготовим персональный гимн за 15 минут!'
-                    )
-                  }
+                  onClick={async () => {
+                    try {
+                      const payUrl = await createYookassaPayment({
+                        userVkId: items[0]?.poem.author?.vk_id || 'guest',
+                        itemType: 'vip_clip',
+                        amount: 249,
+                        description: `VIP-видеоклип с песней (Выпуск №${game?.number || 1})`,
+                      });
+                      window.location.href = payUrl;
+                    } catch {
+                      onNotify?.('Не удалось открыть оплату. Попробуйте чуть позже.');
+                    }
+                  }}
+
                   className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:from-amber-600 hover:to-orange-600"
                 >
                   <Sparkles className="h-4 w-4" />
