@@ -273,3 +273,17 @@ export function SubmitPoemForm({
           </label>
         )}
         <div className="flex gap-2">
+          <button onClick={handleSubmit} disabled={!canSave} className="btn-primary flex-1">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {editing ? 'Сохранить' : 'Отправить на конкурс'}
+          </button>
+          {editing && onCancelEdit && (
+            <button onClick={onCancelEdit} className="btn-secondary" disabled={saving}>
+              Отмена
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
