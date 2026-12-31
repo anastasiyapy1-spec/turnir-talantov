@@ -695,6 +695,9 @@ export function ConnectCommunity({
         </a>
       </div>
 
+      <p className="font-ui text-center text-[10px] text-stone-400">
+        ID: {vkId} • Моих: {myItems.length} • Открытых: {publicItems.length}
+      </p>
       {guideRole && <RoleGuidesModal role={guideRole} onClose={() => setGuideRole(null)} />}
     </div>
   );
