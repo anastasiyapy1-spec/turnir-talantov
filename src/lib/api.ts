@@ -590,6 +590,7 @@ export interface ClubMessageRow {
   vk_id: string;
   body: string;
   is_pinned: boolean;
+  reactions: Record<string, string[]>;
   created_at: string;
   author?: {
     first_name: string;
@@ -601,7 +602,7 @@ export interface ClubMessageRow {
 export async function listClubMessages(groupId: number): Promise<ClubMessageRow[]> {
   const { data, error } = await supabase
     .from('club_messages')
-    .select('id, vk_group_id, vk_id, body, is_pinned, created_at')
+    .select('id, vk_group_id, vk_id, body, is_pinned, reactions, created_at')
     .eq('vk_group_id', groupId)
     .order('is_pinned', { ascending: false })
     .order('created_at', { ascending: false })
@@ -616,15 +617,18 @@ export async function listClubMessages(groupId: number): Promise<ClubMessageRow[
   if (vkIds.length > 0) {
     const { data: usersData } = await supabase
       .from('app_users')
-      .select('vk_id, first_name, last_name, photo_url')
+      .select('*')
       .in('vk_id', vkIds);
 
     for (const u of usersData || []) {
-      authorsMap[String(u.vk_id)] = {
-        first_name: String(u.first_name ?? ''),
-        last_name: String(u.last_name ?? ''),
-        photo_url: (u.photo_url as string | null) ?? null,
-      };
+      const uid = String(u.vk_id ?? u.id ?? '');
+      if (uid) {
+        authorsMap[uid] = {
+          first_name: String(u.first_name ?? ''),
+          last_name: String(u.last_name ?? ''),
+          photo_url: (u.photo_url as string | null) ?? null,
+        };
+      }
     }
   }
 
@@ -634,6 +638,7 @@ export async function listClubMessages(groupId: number): Promise<ClubMessageRow[
     vk_id: String(row.vk_id),
     body: String(row.body),
     is_pinned: row.is_pinned === true,
+    reactions: (row.reactions as Record<string, string[]>) || {},
     created_at: String(row.created_at),
     author: authorsMap[String(row.vk_id)] ?? null,
   }));
@@ -646,6 +651,26 @@ export async function sendClubMessage(groupId: number, vkId: string, body: strin
     body: body.trim(),
   });
   if (error) throw new Error('Не удалось отправить сообщение');
+}
+
+export async function toggleClubReaction(
+  messageId: string,
+  emoji: string,
+  vkId: string,
+  currentReactions: Record<string, string[]>
+): Promise<void> {
+  const updated: Record<string, string[]> = { ...currentReactions };
+  const list = Array.isArray(updated[emoji]) ? [...updated[emoji]] : [];
+  const idx = list.indexOf(vkId);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    list.push(vkId);
+  }
+  updated[emoji] = list;
+
+  const { error } = await supabase.from('club_messages').update({ reactions: updated }).eq('id', messageId);
+  if (error) throw new Error('Не удалось поставить реакцию');
 }
 
 export async function deleteClubMessage(messageId: string): Promise<void> {
