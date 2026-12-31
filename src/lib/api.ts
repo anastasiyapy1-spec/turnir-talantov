@@ -584,3 +584,57 @@ export async function createYookassaPayment(params: {
 
   return data.confirmation_url as string;
 }
+export interface ClubMessageRow {
+  id: string;
+  vk_group_id: number;
+  vk_id: string;
+  body: string;
+  is_pinned: boolean;
+  created_at: string;
+  author?: {
+    first_name: string;
+    last_name: string;
+    photo_url: string | null;
+  } | null;
+}
+
+export async function listClubMessages(groupId: number): Promise<ClubMessageRow[]> {
+  const { data, error } = await supabase
+    .from('club_messages')
+    .select('id, vk_group_id, vk_id, body, is_pinned, created_at, app_users(first_name, last_name, photo_url)')
+    .eq('vk_group_id', groupId)
+    .order('is_pinned', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(60);
+
+  if (error) throw new Error('Не удалось загрузить чат клуба');
+
+  return (data || []).map((row: Record<string, unknown>) => ({
+    id: String(row.id),
+    vk_group_id: Number(row.vk_group_id),
+    vk_id: String(row.vk_id),
+    body: String(row.body),
+    is_pinned: row.is_pinned === true,
+    created_at: String(row.created_at),
+    author: (row.app_users as ClubMessageRow['author']) ?? null,
+  }));
+}
+
+export async function sendClubMessage(groupId: number, vkId: string, body: string): Promise<void> {
+  const { error } = await supabase.from('club_messages').insert({
+    vk_group_id: groupId,
+    vk_id: vkId,
+    body: body.trim(),
+  });
+  if (error) throw new Error('Не удалось отправить сообщение');
+}
+
+export async function deleteClubMessage(messageId: string): Promise<void> {
+  const { error } = await supabase.from('club_messages').delete().eq('id', messageId);
+  if (error) throw new Error('Не удалось удалить сообщение');
+}
+
+export async function togglePinClubMessage(messageId: string, pinned: boolean): Promise<void> {
+  const { error } = await supabase.from('club_messages').update({ is_pinned: pinned }).eq('id', messageId);
+  if (error) throw new Error('Не удалось закрепить сообщение');
+}
