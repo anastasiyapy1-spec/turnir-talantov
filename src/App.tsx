@@ -50,7 +50,7 @@ const SAVED_NAMES_KEY = 'turnir_connected_names_v1';
 const SUPER_ADMIN_VK_ID = '18912302';
 const APP_SHARE_BASE = ['https://vk.ru', 'app54945253'].join('/');
 
-type Tab = 'game' | 'archive' | 'collection' | 'manage' | 'platform';
+type Tab = 'game' | 'club' | 'archive' | 'collection' | 'manage' | 'platform';
 type ThemeMode = 'light' | 'dark';
 
 function loadSavedTheme(): ThemeMode {
@@ -617,6 +617,21 @@ export function App() {
               <Trophy className="h-3.5 w-3.5" />
               <span>Текущий конкурс</span>
             </button>
+                        {groupId > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('club');
+                  setViewedAuthor(null);
+                }}
+                className={`font-ui inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === 'club' ? 'bg-emerald-800 text-white' : 'text-stone-600 hover:bg-stone-100'
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span>Клуб</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -825,6 +840,14 @@ export function App() {
             onSuccess={notifySuccess}
             onDiplomaSignerChange={setDiplomaSignerName}
           />
+           ) : tab === 'club' ? (
+       <ClubChat
+         groupId={groupId}
+         groupTitle={groupTitle}
+         user={user}
+         isAdmin={isAdmin}
+         onError={notifyError}
+       />
         ) : tab === 'archive' ? (
           collectionAndArchiveLocked ? (
             renderClubLockedCard(
