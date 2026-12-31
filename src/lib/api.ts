@@ -601,7 +601,7 @@ export interface ClubMessageRow {
 export async function listClubMessages(groupId: number): Promise<ClubMessageRow[]> {
   const { data, error } = await supabase
     .from('club_messages')
-    .select('id, vk_group_id, vk_id, body, is_pinned, created_at, app_users(first_name, last_name, photo_url)')
+    .select('id, vk_group_id, vk_id, body, is_pinned, created_at')
     .eq('vk_group_id', groupId)
     .order('is_pinned', { ascending: false })
     .order('created_at', { ascending: false })
@@ -609,14 +609,33 @@ export async function listClubMessages(groupId: number): Promise<ClubMessageRow[
 
   if (error) throw new Error('Не удалось загрузить чат клуба');
 
-  return (data || []).map((row: Record<string, unknown>) => ({
+  const rows = data || [];
+  const vkIds = Array.from(new Set(rows.map((r) => String(r.vk_id)).filter(Boolean)));
+  const authorsMap: Record<string, ClubMessageRow['author']> = {};
+
+  if (vkIds.length > 0) {
+    const { data: usersData } = await supabase
+      .from('app_users')
+      .select('vk_id, first_name, last_name, photo_url')
+      .in('vk_id', vkIds);
+
+    for (const u of usersData || []) {
+      authorsMap[String(u.vk_id)] = {
+        first_name: String(u.first_name ?? ''),
+        last_name: String(u.last_name ?? ''),
+        photo_url: (u.photo_url as string | null) ?? null,
+      };
+    }
+  }
+
+  return rows.map((row) => ({
     id: String(row.id),
     vk_group_id: Number(row.vk_group_id),
     vk_id: String(row.vk_id),
     body: String(row.body),
     is_pinned: row.is_pinned === true,
     created_at: String(row.created_at),
-    author: (row.app_users as ClubMessageRow['author']) ?? null,
+    author: authorsMap[String(row.vk_id)] ?? null,
   }));
 }
 
