@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Feather,
   Lock,
+  MessageSquare,
   LogOut,
   Plus,
   Settings,
@@ -19,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AppTopBar } from './components/AppTopBar';
 import { AuthorCollection } from './components/AuthorCollection';
+import { ClubChat } from './components/ClubChat';
 import { ConnectCommunity, loadSavedGroups, rememberConnectedGroup } from './components/ConnectCommunity';
 import { Countdown } from './components/Countdown';
 import { EmptyState } from './components/EmptyState';
