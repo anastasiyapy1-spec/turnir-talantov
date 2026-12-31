@@ -182,3 +182,4 @@ export function plural(n: number, one: string, few: string, many: string): strin
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
   return many;
 }
+export type HubCategory = 'all' | 'music' | 'pets' | 'craft' | 'golden_hands' | 'sport' | 'ai_art' | 'business' | 'kids';
