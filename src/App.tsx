@@ -725,8 +725,12 @@ export function App() {
         )}
 
         {!state ? (
-          <div className="card p-8 text-center">
+          <div className="card space-y-2 p-8 text-center">
             <p className="font-ui text-sm text-stone-500">Загрузка конкурса…</p>
+            {toast && <p className="font-ui text-xs text-rose-500">{toast.text}</p>}
+            <button type="button" onClick={() => void refresh()} className="btn-secondary mx-auto text-xs">
+              Повторить запрос
+            </button>
           </div>
         ) : showConnectScreen ? (
           <ConnectCommunity
