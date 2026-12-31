@@ -4,11 +4,15 @@ import {
   deleteClubMessage,
   listClubMessages,
   sendClubMessage,
+  toggleClubReaction,
   togglePinClubMessage,
   type ClubMessageRow,
 } from '@/lib/api';
 import { formatMsk } from '@/lib/phase';
 import type { CurrentUser } from '@/lib/types';
+
+const QUICK_EMOJIS = ['👏', '🔥', '❤️', '🎉', '🌟', '😍', '😂', '🙏'];
+const REACTION_EMOJIS = ['❤️', '🔥', '👏'];
 
 interface Props {
   groupId: number;
@@ -96,6 +100,20 @@ export function ClubChat({ groupId, groupTitle, user, isAdmin, onError }: Props)
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </button>
         </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <span className="font-ui mr-1 text-[11px] text-stone-400">Быстрые эмодзи:</span>
+          {QUICK_EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => setText((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${emoji} `)}
+              className="rounded-lg border border-stone-200/80 bg-stone-50/80 px-2 py-0.5 text-sm transition hover:scale-110 hover:border-emerald-400"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
@@ -113,9 +131,18 @@ export function ClubChat({ groupId, groupTitle, user, isAdmin, onError }: Props)
       ) : (
         <div className="space-y-3">
           {messages.map((m) => {
-            const authorName = m.author
-              ? [m.author.first_name, m.author.last_name].filter(Boolean).join(' ')
+            const isOwn = m.vk_id === user.vk_id;
+            const resolvedAuthor =
+              m.author && (m.author.first_name || m.author.last_name)
+                ? m.author
+                : isOwn
+                  ? { first_name: user.first_name, last_name: user.last_name, photo_url: user.photo_url }
+                  : null;
+
+            const authorName = resolvedAuthor
+              ? [resolvedAuthor.first_name, resolvedAuthor.last_name].filter(Boolean).join(' ')
               : `Участник id${m.vk_id}`;
+
             return (
               <div
                 key={m.id}
@@ -123,10 +150,10 @@ export function ClubChat({ groupId, groupTitle, user, isAdmin, onError }: Props)
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    {m.author?.photo_url ? (
-                      <img src={m.author.photo_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    {resolvedAuthor?.photo_url ? (
+                      <img src={resolvedAuthor.photo_url} alt="" className="h-9 w-9 rounded-full object-cover" />
                     ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 font-ui text-xs font-bold text-white">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 font-ui text-xs font-bold text-white">
                         {authorName.charAt(0)}
                       </div>
                     )}
@@ -143,7 +170,7 @@ export function ClubChat({ groupId, groupTitle, user, isAdmin, onError }: Props)
                     </div>
                   </div>
 
-                  {(isAdmin || m.vk_id === user.vk_id) && (
+                  {(isAdmin || isOwn) && (
                     <div className="flex items-center gap-1">
                       {isAdmin && (
                         <button
@@ -180,12 +207,38 @@ export function ClubChat({ groupId, groupTitle, user, isAdmin, onError }: Props)
                     </div>
                   )}
                 </div>
+
                 <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-stone-800">{m.body}</p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2">
+                  {REACTION_EMOJIS.map((emoji) => {
+                    const usersList = Array.isArray(m.reactions?.[emoji]) ? m.reactions[emoji] : [];
+                    const count = usersList.length;
+                    const reacted = usersList.includes(user.vk_id);
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await toggleClubReaction(m.id, emoji, user.vk_id, m.reactions || {});
+                            await loadMessages();
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Ошибка реакции');
+                          }
+                        }}
+                        className={`font-ui inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
+                          reacted
+                            ? 'bg-emerald-500/20 text-emerald-700 ring-1 ring-emerald-500/40'
+                            : 'bg-stone-100/80 text-stone-600 hover:bg-stone-200/70'
+                        }`}
+                      >
+                        <span>{emoji}</span>
+                        {count > 0 && <span>{count}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
-        </div>
-      )}
-    </div>
-  );
-}
