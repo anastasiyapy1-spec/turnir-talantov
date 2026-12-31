@@ -152,29 +152,6 @@ export function ConnectCommunity({
     setLoadingCatalog(true);
     try {
       const [mine, pub] = await Promise.all([
-        listMyCommunities(vkId).catch(() => []),
-        listPublicCommunities(vkId).catch(() => []),
-      ]);
-      setMyItems(mine);
-      setPublicItems(pub);
-
-      const allIds = [...mine.map((x) => x.vk_group_id), ...pub.map((x) => x.vk_group_id)].filter(
-        (id) => typeof id === 'number' && id > 0 && id < 800000000
-      );
-      if (allIds.length > 0) {
-        const fetched = await fetchGroupsInfoByIds(allIds);
-        if (Object.keys(fetched).length > 0) {
-          setGroupMeta((prev) => ({ ...prev, ...fetched }));
-          for (const g of Object.values(fetched)) {
-            rememberConnectedGroup(g.id, g.name);
-          }
-          setSavedNames(loadSavedNames());
-        }
-      }
-    } finally {
-    setLoadingCatalog(true);
-    try {
-      const [mine, pub] = await Promise.all([
         listMyCommunities(vkId),
         listPublicCommunities(vkId),
       ]);
