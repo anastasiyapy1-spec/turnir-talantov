@@ -1133,69 +1133,6 @@ export function App() {
             Разработчик и владелец платформы «Турнир талантов» не несёт ответственности за содержание работ и комментариев, размещаемых пользователями.
           </p>
         </footer>
-         {(status === 'approved' || isSuperAdmin) && !showWelcomeSetup && !showConnectScreen && (
-     <nav className="fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-around rounded-2xl border border-stone-200/80 bg-white/90 px-2 py-1.5 shadow-xl backdrop-blur-md dark:border-indigo-500/30 dark:bg-slate-900/90">
-       <button
-         type="button"
-         onClick={() => {
-           setTab('game');
-           setViewedAuthor(null);
-         }}
-         className={`font-ui flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold transition ${
-           tab === 'game' ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-500'
-         }`}
-       >
-         <Trophy className="h-4 w-4" />
-         <span>Турнир</span>
-       </button>
-
-       <button
-         type="button"
-         onClick={() => {
-           setTab('archive');
-           setViewedAuthor(null);
-         }}
-         className={`font-ui flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold transition ${
-           tab === 'archive' ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-500'
-         }`}
-       >
-         <Archive className="h-4 w-4" />
-         <span>Архив</span>
-       </button>
-
-       {!inspectMode && (
-         <button
-           type="button"
-           onClick={() => {
-             setTab('collection');
-             setViewedAuthor(null);
-           }}
-           className={`font-ui flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold transition ${
-             tab === 'collection' ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-500'
-           }`}
-         >
-           <BookMarked className="h-4 w-4" />
-           <span>Сборник</span>
-         </button>
-       )}
-
-       {isAdmin && (
-         <button
-           type="button"
-           onClick={() => {
-             setTab('manage');
-             setViewedAuthor(null);
-           }}
-           className={`font-ui flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold transition ${
-             tab === 'manage' ? 'text-emerald-600 dark:text-emerald-400' : 'text-stone-500'
-           }`}
-         >
-           <Settings className="h-4 w-4" />
-           <span>Пульт</span>
-         </button>
-       )}
-     </nav>
-   )}
       </main>
     </div>
   );
