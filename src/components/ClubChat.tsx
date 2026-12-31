@@ -242,3 +242,9 @@ export function ClubChat({ groupId, groupTitle, user, isAdmin, onError }: Props)
               </div>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
