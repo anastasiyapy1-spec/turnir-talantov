@@ -1,6 +1,8 @@
 import { parseGameTheme } from './themeImage';
 import type { Poem } from './types';
 
+export type VipTrackName = 'drive' | 'triumph' | 'kids';
+
 export interface TrailerWorkItem {
   place: number;
   likes: number;
@@ -62,62 +64,68 @@ function drawWrappedText(
   return currY;
 }
 
-function startVipMusicTrack(durationSec: number): {
+async function startVipMusicTrack(
+  durationSec: number,
+  preferredTrack: VipTrackName
+): Promise<{
   stream: MediaStream | null;
   stop: () => void;
-} {
+}> {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const baseUrl =
+      (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ||
+      'https://' + 'api.tvorbudni.ru';
+
+    const tryOrder: VipTrackName[] = Array.from(new Set([preferredTrack, 'triumph', 'drive', 'kids']));
+
+    let arrayBuf: ArrayBuffer | null = null;
+    for (const trackName of tryOrder) {
+      try {
+        const trackUrl = `${baseUrl}/storage/v1/object/public/vip-music/${trackName}.mp3`;
+        const res = await fetch(trackUrl);
+        if (res.ok) {
+          arrayBuf = await res.arrayBuffer();
+          break;
+        }
+      } catch {
+        /* пробуем запасной трек */
+      }
+    }
+
+    if (!arrayBuf) return { stream: null, stop: () => {} };
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return { stream: null, stop: () => {} };
 
     const ctx = new AudioCtx();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuf);
     const dest = ctx.createMediaStreamDestination();
-    const master = ctx.createGain();
-    master.gain.value = 0.22;
-    master.connect(dest);
 
-    // Торжественные фанфары + праздничный аккомпанемент (До мажор / Соль мажор)
-    const notes: Array<{ freq: number; start: number; dur: number; type: OscillatorType; vol: number }> = [
-      { freq: 523.25, start: 0.0, dur: 0.28, type: 'triangle', vol: 0.5 }, // C5
-      { freq: 659.25, start: 0.25, dur: 0.28, type: 'triangle', vol: 0.55 }, // E5
-      { freq: 783.99, start: 0.5, dur: 0.35, type: 'triangle', vol: 0.6 }, // G5
-      { freq: 1046.5, start: 0.85, dur: 0.9, type: 'triangle', vol: 0.7 }, // C6
-      { freq: 261.63, start: 0.85, dur: 1.4, type: 'sine', vol: 0.45 }, // C4 бас
-      { freq: 659.25, start: 1.85, dur: 0.35, type: 'triangle', vol: 0.5 }, // E5
-      { freq: 783.99, start: 2.2, dur: 0.35, type: 'triangle', vol: 0.55 }, // G5
-      { freq: 880.0, start: 2.55, dur: 0.45, type: 'triangle', vol: 0.6 }, // A5
-      { freq: 987.77, start: 3.05, dur: 0.45, type: 'triangle', vol: 0.6 }, // B5
-      { freq: 1046.5, start: 3.55, dur: 1.2, type: 'triangle', vol: 0.75 }, // C6
-      { freq: 392.0, start: 3.55, dur: 1.5, type: 'sine', vol: 0.45 }, // G4
-    ];
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.loop = true;
 
-    const now = ctx.currentTime + 0.05;
-    const loops = Math.max(1, Math.ceil(durationSec / 4.8));
-
-    for (let l = 0; l < loops; l++) {
-      const offset = l * 4.8;
-      for (const n of notes) {
-        if (offset + n.start > durationSec) continue;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = n.type;
-        osc.frequency.setValueAtTime(n.freq, now + offset + n.start);
-
-        gain.gain.setValueAtTime(0.001, now + offset + n.start);
-        gain.gain.exponentialRampToValueAtTime(n.vol, now + offset + n.start + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + n.start + n.dur);
-
-        osc.connect(gain);
-        gain.connect(master);
-        osc.start(now + offset + n.start);
-        osc.stop(now + offset + n.start + n.dur + 0.03);
-      }
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.88, now + 0.5);
+    if (durationSec > 2.2) {
+      gain.gain.setValueAtTime(0.88, now + durationSec - 1.5);
+      gain.gain.linearRampToValueAtTime(0.01, now + durationSec);
     }
+
+    source.connect(gain);
+    gain.connect(dest);
+    source.start(now);
+    source.stop(now + durationSec + 0.1);
 
     return {
       stream: dest.stream,
       stop: () => {
         try {
+          source.stop();
           void ctx.close();
         } catch {}
       },
@@ -160,7 +168,10 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
   const totalDurationSec = (totalSlides * framesPerSlide * 40) / 1000 + 0.5;
 
   const videoStream = canvas.captureStream(25);
-  const music = isVip ? startVipMusicTrack(totalDurationSec) : { stream: null, stop: () => {} };
+  const autoTrack: VipTrackName = params.isKids ? 'kids' : params.singleWinner ? 'triumph' : 'drive';
+  const music = isVip
+    ? await startVipMusicTrack(totalDurationSec, autoTrack)
+    : { stream: null, stop: () => {} };
 
   const combinedStream = new MediaStream();
   videoStream.getVideoTracks().forEach((t) => combinedStream.addTrack(t));
@@ -180,10 +191,9 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
     if (e.data.size > 0) chunks.push(e.data);
   };
 
-  // Золотые искры для VIP-клипа
   const sparks = Array.from({ length: 34 }, (_, idx) => ({
-    x: ((idx * 197) % W),
-    y: ((idx * 313) % H),
+    x: (idx * 197) % W,
+    y: (idx * 313) % H,
     r: 2.5 + (idx % 4) * 1.4,
     speed: 1.5 + (idx % 5) * 0.7,
   }));
@@ -201,12 +211,10 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
     ctx.fillRect(0, 0, W, H);
 
     if (isVip) {
-      // Золотая неоновая рамка по периметру
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
       ctx.lineWidth = 6;
       ctx.strokeRect(18, 18, W - 36, H - 36);
 
-      // Анимированные золотые искры
       for (const sp of sparks) {
         const sy = (sp.y - globalTick * sp.speed * 4 + H * 10) % H;
         const sx = sp.x + Math.sin(globalTick * 0.08 + sp.r) * 14;
@@ -238,7 +246,7 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
       ctx.fillStyle = accent;
       ctx.font = 'bold 30px sans-serif';
       const subLabel = params.singleWinner
-        ? `Персональный триумф победителя`
+        ? 'Персональный триумф победителя'
         : `Победители выпуска (${topWorks.length})`;
       ctx.fillText(subLabel, W / 2, H / 2 + 190);
 
@@ -316,21 +324,3 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
   recorder.start();
   let tick = 0;
 
-  for (let s = -1; s < topWorks.length; s++) {
-    for (let f = 0; f < framesPerSlide; f++) {
-      drawFrame(s, f / framesPerSlide, tick++);
-      const done = ((s + 1) * framesPerSlide + f) / (totalSlides * framesPerSlide);
-      params.onProgress?.(Math.min(99, Math.round(done * 100)));
-      await new Promise((r) => setTimeout(r, 40));
-    }
-  }
-
-  return new Promise((resolve) => {
-    recorder.onstop = () => {
-      music.stop();
-      params.onProgress?.(100);
-      resolve(new Blob(chunks, { type: mimeType }));
-    };
-    recorder.stop();
-  });
-}
