@@ -25,6 +25,7 @@ import {
 import type { CommunityChild, SubscriptionState, SupportTicketRow } from '@/lib/api';
 import { termsFor } from '@/lib/terms';
 import { buildAnthologyText } from '@/lib/texts';
+import { generateContestPosterDataUrl } from '@/lib/posterCanvas';
 import { parseGameTheme } from '@/lib/themeImage';
 import { displayName } from '@/lib/types';
 import type { AccessMode, AdminUserRow, ContestFormat, CurrentUser, Game, Phase, Poem } from '@/lib/types';
@@ -403,6 +404,34 @@ export function AdminPanel({
                   </button>
                 </div>
               )}
+
+             <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const dataUrl = await generateContestPosterDataUrl({
+                      communityName: diplomaSignerName ? `Площадка организатора: ${diplomaSignerName}` : 'Турнир талантов',
+                      gameNumber: cleanCurrentGame.number,
+                      gameTheme: cleanCurrentGame.theme,
+                      groupId,
+                      isKids: cleanCurrentGame.is_kids_contest === true,
+                    });
+                    const a = document.createElement('a');
+                    a.href = dataUrl;
+                    a.download = `Плакат_А4_выпуск_${cleanCurrentGame.number}.png`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    onSuccess('Плакат А4 с QR-кодом скачивается!');
+                  } catch {
+                    onError('Не удалось сформировать плакат');
+                  }
+                }}
+                className="btn-primary w-full text-xs"
+              >
+                <Download className="h-4 w-4" />
+                <span>Скачать печатный плакат А4 с QR-кодом</span>
+              </button>
 
               {phase === 'submission' && !cleanCurrentGame.is_kids_contest && (
                 <div className="space-y-2 border-t border-stone-100 pt-3">
