@@ -21,6 +21,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { ContestCatalogCard } from '@/components/ContestCatalogCard';
 import { RoleGuidesModal } from '@/components/RoleGuidesModal';
+import { supabase } from '@/lib/supabase';
 import { leaveCommunity, listMyCommunities, listPublicCommunities, type CommunityCatalogItem } from '@/lib/api';
 import { addAppToCommunity, fetchGroupsInfoByIds, fetchMyAdminGroups, type VkAdminGroup } from '@/lib/vk';
 import type { HubCategory } from '@/lib/types';
@@ -150,6 +151,7 @@ export function ConnectCommunity({
 
   const loadCatalog = useCallback(async () => {
     setLoadingCatalog(true);
+       void supabase.rpc('process_auto_contests').then(() => {}, () => {});
     try {
       const [mine, pub] = await Promise.all([
         listMyCommunities(vkId),
