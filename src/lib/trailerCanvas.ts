@@ -1,11 +1,18 @@
 import { parseGameTheme } from './themeImage';
 import type { Poem } from './types';
 
+export interface TrailerWorkItem {
+  place: number;
+  likes: number;
+  poem: Poem;
+  authorName?: string;
+}
+
 export interface TrailerParams {
   gameTheme: string;
   gameNumber: number;
   isKids: boolean;
-  poems: Poem[];
+  items: TrailerWorkItem[];
   onProgress?: (percent: number) => void;
 }
 
@@ -51,21 +58,28 @@ function drawWrappedText(
   }
   return currY;
 }
+
 export async function generateContestTrailerVideo(params: TrailerParams): Promise<Blob> {
   const W = 720;
-  const H = 1280; // Вертикальный формат 9:16 для VK Клипов и Сторис
+  const H = 1280;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  const topWorks = [...params.poems]
-    .sort((a, b) => b.likes_count - a.likes_count)
-    .slice(0, 5);
+  const sorted = [...params.items].sort((a, b) => {
+    const pa = a.place > 0 ? a.place : 999;
+    const pb = b.place > 0 ? b.place : 999;
+    if (pa !== pb) return pa - pb;
+    return b.likes - a.likes;
+  });
+
+  const prizeWorks = sorted.filter((it) => it.place >= 1 && it.place <= 3);
+  const topWorks = (prizeWorks.length > 0 ? prizeWorks : sorted).slice(0, 8);
 
   const loadedImages = await Promise.all(
-    topWorks.map((p) => {
-      const parsed = parseGameTheme(p.body);
+    topWorks.map((it) => {
+      const parsed = parseGameTheme(it.poem.body);
       return parsed.imageUrl ? loadImg(parsed.imageUrl) : Promise.resolve(null);
     })
   );
@@ -103,22 +117,23 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
       drawWrappedText(ctx, params.gameTheme || 'Творческий турнир', W / 2, H / 2 - 60, W - 100, 66, 4);
       ctx.fillStyle = accent;
       ctx.font = '600 30px sans-serif';
-      ctx.fillText(`Лучшие работы (${topWorks.length})`, W / 2, H / 2 + 180);
+      ctx.fillText(`Победители выпуска (${topWorks.length})`, W / 2, H / 2 + 180);
       return;
     }
 
-    const work = topWorks[slideIdx];
+    const item = topWorks[slideIdx];
+    const work = item.poem;
     const img = loadedImages[slideIdx];
     const parsed = parseGameTheme(work.body);
-    const place = slideIdx + 1;
+    const badgeText = item.place >= 1 && item.place <= 3 ? `${item.place} МЕСТО` : 'ПОБЕДИТЕЛЬ';
 
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.roundRect(W / 2 - 130, 140, 260, 56, 28);
+    ctx.roundRect(W / 2 - 150, 140, 300, 56, 28);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(`${place} МЕСТО · ❤️ ${work.likes_count}`, W / 2, 177);
+    ctx.fillText(`${badgeText} · ❤️ ${item.likes}`, W / 2, 177);
 
     const zoom = 1 + progress * 0.05;
     if (img) {
@@ -143,11 +158,13 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
     ctx.font = 'bold 36px sans-serif';
     const afterTitleY = drawWrappedText(ctx, work.title || `Работа №${work.number}`, W / 2, 910, W - 100, 44, 2);
 
-    if (work.author) {
-      const authorName = [work.author.first_name, work.author.last_name].filter(Boolean).join(' ');
+    const displayAuthor =
+      item.authorName ||
+      (work.author ? [work.author.first_name, work.author.last_name].filter(Boolean).join(' ') : '');
+    if (displayAuthor) {
       ctx.fillStyle = accent;
       ctx.font = '600 30px sans-serif';
-      ctx.fillText(authorName, W / 2, afterTitleY + 25);
+      ctx.fillText(displayAuthor, W / 2, afterTitleY + 25);
     }
 
     ctx.fillStyle = params.isKids ? '#78716c' : '#94a3b8';
@@ -157,7 +174,7 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
 
   recorder.start();
   const totalSlides = topWorks.length + 1;
-  const framesPerSlide = 45; // ~1.8 сек на слайд
+  const framesPerSlide = 45;
 
   for (let s = -1; s < topWorks.length; s++) {
     for (let f = 0; f < framesPerSlide; f++) {
