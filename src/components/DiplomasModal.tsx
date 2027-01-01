@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
 import { generateContestTrailerVideo } from '@/lib/trailerCanvas';
 import { createYookassaPayment } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
 import { formatMsk } from '@/lib/phase';
 import type { ArchiveGame, Game, Poem } from '@/lib/types';
 
@@ -407,6 +408,33 @@ export function DiplomasModal({
                   <div className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 shadow-inner">
                     <p className="font-ui text-center text-[11px] font-bold text-amber-400">
                       👑 VIP-студия клипов с живой музыкой и золотыми искрами (тариф «Фестиваль»)
+                                          <label className="font-ui flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-400/50 bg-slate-900/50 px-3 py-1.5 text-[11px] font-medium text-amber-300 transition hover:bg-slate-900/80">
+                      <span>🎵 Загрузить треки в базу (drive.mp3, triumph.mp3, kids.mp3)</span>
+                      <input
+                        type="file"
+                        accept=".mp3,audio/*"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files || []);
+                          if (files.length === 0) return;
+                          onNotify?.(`Загружаем треков: ${files.length} шт…`);
+                          let okCount = 0;
+                          for (const f of files) {
+                            const { error } = await supabase.storage
+                              .from('vip-music')
+                              .upload(f.name, f, { contentType: 'audio/mpeg', upsert: true });
+                            if (!error) okCount++;
+                          }
+                          e.target.value = '';
+                          if (okCount > 0) {
+                            onNotify?.(`Успешно загружено треков: ${okCount}! Теперь клипы будут с живой музыкой.`);
+                          } else {
+                            onNotify?.('Не удалось загрузить треки. Проверьте размер файлов (до 10 МБ).');
+                          }
+                        }}
+                      />
+                    </label>
                     </p>
                     <button
                       type="button"
