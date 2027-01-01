@@ -130,7 +130,7 @@ export function PoemCard({
     }
   };
 
-  const handleSuperVote = async () => {
+   const handleSuperVote = async () => {
     if (!canVote || superVoting) return;
     setSuperVoting(true);
     try {
@@ -141,9 +141,11 @@ export function PoemCard({
         amount: 49,
         description: `Супер-голос (+5 баллов) за работу №${poem.number}`,
       });
-      window.location.href = payUrl;
+      window.open(payUrl, '_blank', 'noopener,noreferrer');
+      onSuccess?.('Окно оплаты ЮKassa открыто в новой вкладке. После оплаты нажмите «Обновить»!');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Ошибка перехода к оплате');
+    } finally {
       setSuperVoting(false);
     }
   };
