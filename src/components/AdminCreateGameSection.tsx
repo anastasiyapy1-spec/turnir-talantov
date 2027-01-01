@@ -22,8 +22,6 @@ interface Props {
   onSuccess: (message: string) => void;
 }
 
-const MAX_POEMS_CHOICES =;
-
 const HUB_CHOICES: Array<{ id: Exclude<HubCategory, 'all'>; icon: string; label: string }> = [
   { id: 'music', icon: '🎭', label: 'Творчество и музыка' },
   { id: 'pets', icon: '🐾', label: 'Битва хвостиков' },
@@ -415,7 +413,7 @@ export function AdminCreateGameSection({
                 <span>Максимум работ от одного участника (тариф «Фестиваль»)</span>
               </p>
               <div className="grid grid-cols-4 gap-2">
-                {MAX_POEMS_CHOICES.map((cnt) => (
+                '1,2,3,5'.split(',').map(Number).map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
