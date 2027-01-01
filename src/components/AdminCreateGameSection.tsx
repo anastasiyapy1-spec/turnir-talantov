@@ -412,8 +412,8 @@ export function AdminCreateGameSection({
                 <Crown className="h-3.5 w-3.5 text-amber-600" />
                 <span>Максимум работ от одного участника (тариф «Фестиваль»)</span>
               </p>
-              <div className="grid grid-cols-4 gap-2">
-                '1,2,3,5'.split(',').map(Number).map((cnt) => (
+            <div className="grid grid-cols-4 gap-2">
+                {'1,2,3,5'.split(',').map(Number).map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
