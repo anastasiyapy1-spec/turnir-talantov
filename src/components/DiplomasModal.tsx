@@ -19,6 +19,7 @@ interface Props {
   groupTitle?: string;
   organizerName?: string;
   isKids: boolean;
+  isFestivalPlan?: boolean;
   onClose: () => void;
   onNotify?: (message: string) => void;
 }
@@ -44,7 +45,16 @@ function getInitialCommunityTitle(groupTitle?: string): string {
   return '';
 }
 
-export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, onClose, onNotify }: Props) {
+export function DiplomasModal({
+  items,
+  game,
+  groupTitle,
+  organizerName,
+  isKids,
+  isFestivalPlan,
+  onClose,
+  onNotify,
+}: Props) {
   const [customTitle, setCustomTitle] = useState(() => getInitialCommunityTitle(groupTitle));
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(items.map((it) => [it.poem.id, true]))
@@ -68,7 +78,12 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
         gameTheme: game?.theme || customTitle || 'Творческий турнир',
         gameNumber: game?.number || 1,
         isKids,
-        poems: items.map((it) => it.poem),
+        items: items.map((it) => ({
+          place: it.place,
+          likes: it.likes,
+          poem: it.poem,
+          authorName: (editedNames[it.poem.id] ?? it.authorName).trim() || it.authorName,
+        })),
         onProgress: (p) => setVideoProgress(p),
       });
       if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -81,6 +96,7 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
       setVideoBusy(false);
     }
   };
+
   const handleTitleChange = (val: string) => {
     setCustomTitle(val);
     try {
@@ -158,16 +174,20 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
     ? (editedNames[previewItem.poem.id] ?? previewItem.authorName).trim() || previewItem.authorName
     : '';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
-      <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md">
+      <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto border border-emerald-400/30 p-5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.18)]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-semibold text-stone-900">Именные дипломы и клип выпуска</h3>
+            <h3 className="text-lg font-bold text-stone-900">Именные дипломы и клип выпуска</h3>
             <p className="font-ui mt-0.5 text-xs text-stone-500">
               Комплект А4 для печати — {selectedCount} из {items.length} шт.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-stone-200/70 bg-stone-100/70 p-1.5 text-stone-500 shadow-xs transition hover:scale-105 hover:text-stone-800"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -178,7 +198,7 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
               <button
                 type="button"
                 onClick={() => setGeneratedList([])}
-                className="font-ui inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                className="btn-secondary px-3 py-1.5 text-xs"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Изменить данные
@@ -187,7 +207,7 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                 type="button"
                 onClick={() => void handleDownloadAllPdf()}
                 disabled={pdfBusy}
-                className="font-ui inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-amber-700 disabled:opacity-60"
+                className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-[0_6px_18px_-3px_rgba(245,158,11,0.55),inset_0_1px_1px_rgba(255,255,255,0.6)] transition hover:-translate-y-0.5 disabled:opacity-60"
               >
                 <FileText className="h-3.5 w-3.5" />
                 {pdfBusy ? 'Собираем PDF…' : `Скачать все одним PDF (${generatedList.length})`}
@@ -195,7 +215,10 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
             </div>
 
             {generatedList.map((d) => (
-              <div key={`${d.place}-${d.id}`} className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+              <div
+                key={`${d.place}-${d.id}`}
+                className="space-y-2 rounded-2xl border border-stone-200/80 bg-stone-50/80 p-3 shadow-md"
+              >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-ui font-semibold text-stone-800">
                     {d.place > 0 && d.place <= 3 ? `${d.place} место` : 'Участник'} — {d.authorName}
@@ -203,21 +226,25 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                   <a
                     href={d.dataUrl}
                     download={`Диплом_${d.place > 0 && d.place <= 3 ? `${d.place}_место` : 'Участник'}_${d.authorName.replace(/\s+/g, '_')}.png`}
-                    className="font-ui inline-flex items-center gap-1 rounded-lg bg-emerald-800 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-900"
+                    className="btn-primary px-2.5 py-1 text-[11px]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     PNG
                   </a>
                 </div>
-                <img src={d.dataUrl} alt={`Диплом ${d.authorName}`} className="w-full rounded-lg border border-stone-200 shadow-xs" />
+                <img
+                  src={d.dataUrl}
+                  alt={`Диплом ${d.authorName}`}
+                  className="w-full rounded-xl border border-stone-200 shadow-lg"
+                />
               </div>
             ))}
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
-              <label className="font-ui flex items-center gap-1 text-xs font-medium text-stone-700">
-                <Pencil className="h-3 w-3 text-emerald-700" />
+            <div className="space-y-1.5 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
+              <label className="font-ui flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+                <Pencil className="h-3.5 w-3.5 text-emerald-500" />
                 Название сообщества / площадки (запоминается):
               </label>
               <input
@@ -226,32 +253,34 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                 onChange={(e) => handleTitleChange(e.target.value)}
                 placeholder="Например: Клуб «Золотые руки» или Группа «Котята»"
                 maxLength={140}
-                className="input bg-white text-xs"
+                className="input text-xs"
               />
             </div>
 
-            <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <div className="space-y-2 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <p className="font-ui text-xs font-medium text-stone-700">Кому печатать (имена можно править):</p>
+                <p className="font-ui text-xs font-semibold text-stone-700">Кому печатать (имена можно править):</p>
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, true])))}
-                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 ring-1 ring-stone-200 hover:bg-emerald-50"
+                    className="font-ui rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 ring-1 ring-emerald-500/30 hover:bg-emerald-500/25"
                   >
                     Все ({items.length})
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, it.place >= 1 && it.place <= 3])))}
-                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-stone-200 hover:bg-amber-50"
+                    onClick={() =>
+                      setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, it.place >= 1 && it.place <= 3])))
+                    }
+                    className="font-ui rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 ring-1 ring-amber-500/30 hover:bg-amber-500/25"
                   >
                     1–3 места
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, false])))}
-                    className="font-ui rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-stone-500 ring-1 ring-stone-200 hover:bg-stone-100"
+                    className="font-ui rounded-lg bg-stone-200/60 px-2 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-300/60"
                   >
                     Снять
                   </button>
@@ -268,11 +297,13 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                         type="checkbox"
                         checked={checked}
                         onChange={() => setSelectedIds((p) => ({ ...p, [item.poem.id]: !checked }))}
-                        className="h-4 w-4 shrink-0 accent-emerald-700"
+                        className="h-4 w-4 shrink-0 accent-emerald-600"
                       />
                       <span
-                        className={`font-ui w-16 shrink-0 rounded-md px-1.5 py-1 text-center text-[10px] font-bold ${
-                          isPrize ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'
+                        className={`font-ui w-16 shrink-0 rounded-lg px-1.5 py-1 text-center text-[10px] font-bold shadow-xs ${
+                          isPrize
+                            ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950'
+                            : 'bg-emerald-500/20 text-emerald-700'
                         }`}
                       >
                         {isPrize ? `${item.place} место` : 'Участник'}
@@ -283,7 +314,7 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                         onChange={(e) => setEditedNames((p) => ({ ...p, [item.poem.id]: e.target.value }))}
                         disabled={!checked}
                         maxLength={100}
-                        className="input bg-white py-1 text-xs disabled:opacity-50"
+                        className="input py-1 text-xs disabled:opacity-50"
                       />
                     </div>
                   );
@@ -291,14 +322,14 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
               </div>
             </div>
 
-            <div className="rounded-xl border-2 border-double border-amber-600 bg-amber-50/40 p-5 text-center">
+            <div className="rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-amber-50 via-white to-amber-100/70 p-5 text-center shadow-[0_14px_30px_-8px_rgba(217,119,6,0.3),inset_0_2px_4px_rgba(255,255,255,0.9)]">
               {customTitle.trim() && (
-                <p className="font-ui text-[10px] font-semibold uppercase tracking-wider text-stone-600">
+                <p className="font-ui text-[10px] font-bold uppercase tracking-wider text-stone-600">
                   {customTitle.trim()}
                 </p>
               )}
               <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
-              <span className="mt-2 inline-block rounded-full border border-amber-600 bg-amber-100 px-3 py-0.5 font-ui text-[11px] font-bold text-amber-900">
+              <span className="mt-2 inline-block rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-3.5 py-0.5 font-ui text-[11px] font-bold text-slate-950 shadow-sm">
                 {previewItem && previewItem.place >= 1 && previewItem.place <= 3
                   ? `${previewItem.place} МЕСТО`
                   : 'УЧАСТНИК'}
@@ -314,7 +345,7 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
             </div>
 
             <div className="space-y-2.5">
-              <p className="font-ui flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+              <p className="font-ui flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-500">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>Открыто бесплатно для всех участников и организаторов</span>
               </p>
@@ -322,39 +353,34 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                 type="button"
                 onClick={() => void handleGenerate()}
                 disabled={busy || selectedCount === 0}
-                className="btn-primary w-full justify-center py-2.5 text-xs"
+                className="btn-primary w-full justify-center py-3 text-xs shadow-[0_8px_24px_-4px_rgba(16,185,129,0.55),inset_0_1px_1px_rgba(255,255,255,0.5)]"
               >
                 <Download className="h-4 w-4" />
                 <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
               </button>
 
-              <div className="mt-3 grid grid-cols-1 gap-2 border-t border-stone-200 pt-3">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-stone-200/70 pt-3.5">
                 <button
                   type="button"
                   onClick={() => void handleGenerateTrailer()}
                   disabled={videoBusy || items.length === 0}
-                  className="btn-secondary w-full justify-center border-emerald-300 bg-emerald-50/70 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                  className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-400/50 bg-gradient-to-b from-emerald-500/20 to-teal-600/25 px-3 py-2.5 text-xs font-bold text-emerald-400 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] transition hover:-translate-y-0.5"
                 >
-                  <Film className="h-4 w-4 text-emerald-700" />
+                  <Film className="h-4 w-4 text-emerald-400" />
                   <span>
                     {videoBusy
-                      ? `Монтируем клип… ${videoProgress}%`
+                      ? `Монтируем 3D-клип… ${videoProgress}%`
                       : 'Скачать видеоклип турнира 9:16 (бесплатно)'}
                   </span>
                 </button>
 
                 {videoUrl && (
-                  <div className="space-y-2 rounded-xl border border-emerald-200 bg-stone-900 p-2.5 text-center">
-                    <video
-                      src={videoUrl}
-                      controls
-                      playsInline
-                      className="mx-auto max-h-72 rounded-lg"
-                    />
+                  <div className="space-y-2 rounded-2xl border border-emerald-400/40 bg-slate-950 p-3 text-center shadow-lg">
+                    <video src={videoUrl} controls playsInline className="mx-auto max-h-72 rounded-xl" />
                     <a
                       href={videoUrl}
                       download={`Клип_Турнир_Талантов_выпуск_${game?.number || 1}.webm`}
-                      className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                      className="btn-primary w-full py-2 text-xs"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Сохранить видеофайл на устройство
@@ -362,26 +388,38 @@ export function DiplomasModal({ items, game, groupTitle, organizerName, isKids, 
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const payUrl = await createYookassaPayment({
-                        userVkId: items[0]?.poem.author?.vk_id || 'guest',
-                        itemType: 'vip_clip',
-                        amount: 249,
-                        description: `VIP-видеоклип с песней (Выпуск №${game?.number || 1})`,
-                      });
-                      window.location.href = payUrl;
-                    } catch {
-                      onNotify?.('Не удалось открыть оплату. Попробуйте чуть позже.');
-                    }
-                  }}
-                  className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:from-amber-600 hover:to-orange-600"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>Заказать VIP-клип с именной песней (249 ₽)</span>
-                </button>
+                {isFestivalPlan ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateTrailer()}
+                    disabled={videoBusy || items.length === 0}
+                    className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-3 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>Создать VIP-клип (включено в тариф «Фестиваль»)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const payUrl = await createYookassaPayment({
+                          userVkId: items[0]?.poem.author?.vk_id || 'guest',
+                          itemType: 'vip_clip',
+                          amount: 249,
+                          description: `VIP-видеоклип с песней (Выпуск №${game?.number || 1})`,
+                        });
+                        window.open(payUrl, '_blank', 'noopener,noreferrer');
+                      } catch {
+                        onNotify?.('Не удалось открыть оплату. Попробуйте чуть позже.');
+                      }
+                    }}
+                    className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-3 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>Заказать VIP-клип с именной песней (249 ₽)</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
