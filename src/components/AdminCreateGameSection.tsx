@@ -1,9 +1,10 @@
 import { CalendarPlus, ChevronDown, ChevronUp, Crown, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createGame } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
 import { FORMAT_OPTIONS } from '@/lib/terms';
 import { compressImageFile, encodeGameTheme } from '@/lib/themeImage';
-import type { AccessMode, ContestFormat, CurrentUser, Game } from '@/lib/types';
+import type { AccessMode, ContestFormat, CurrentUser, Game, HubCategory } from '@/lib/types';
 
 interface Props {
   user: CurrentUser;
@@ -21,7 +22,18 @@ interface Props {
   onSuccess: (message: string) => void;
 }
 
-const MAX_POEMS_CHOICES = [1, 2, 3, 5];
+const MAX_POEMS_CHOICES =;
+
+const HUB_CHOICES: Array<{ id: Exclude<HubCategory, 'all'>; icon: string; label: string }> = [
+  { id: 'music', icon: '🎭', label: 'Творчество и музыка' },
+  { id: 'pets', icon: '🐾', label: 'Битва хвостиков' },
+  { id: 'craft', icon: '🧶', label: 'Рукоделие и уют' },
+  { id: 'golden_hands', icon: '🌻', label: 'Золотые руки 50+' },
+  { id: 'sport', icon: '💪', label: 'Спорт и ЗОЖ' },
+  { id: 'ai_art', icon: '🤖', label: 'Нейро-арт и ИИ' },
+  { id: 'business', icon: '💼', label: 'Бизнес и мастера' },
+  { id: 'kids', icon: '🧸', label: 'Детские и семейные' },
+];
 
 export function AdminCreateGameSection({
   user,
@@ -46,6 +58,7 @@ export function AdminCreateGameSection({
 
   const [gameFormat, setGameFormat] = useState<ContestFormat>(defaultFormat);
   const [gameAccessMode, setGameAccessMode] = useState<AccessMode>(defaultAccessMode);
+  const [hubCategory, setHubCategory] = useState<Exclude<HubCategory, 'all'>>('music');
   const [isKidsContest, setIsKidsContest] = useState(false);
   const [allowParentSubmissions, setAllowParentSubmissions] = useState(false);
   const [subscribersOnly, setSubscribersOnly] = useState(false);
@@ -63,6 +76,20 @@ export function AdminCreateGameSection({
     setGameFormat(defaultFormat);
     setGameAccessMode(defaultAccessMode);
   }, [defaultFormat, defaultAccessMode]);
+
+  useEffect(() => {
+    if (groupId <= 0) return;
+    void supabase
+      .from('communities')
+      .select('hub_category')
+      .eq('vk_group_id', groupId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.hub_category && data.hub_category !== 'all') {
+          setHubCategory(data.hub_category as Exclude<HubCategory, 'all'>);
+        }
+      });
+  }, [groupId]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.item(0);
@@ -102,6 +129,14 @@ export function AdminCreateGameSection({
         subscribersOnly,
         isKidsContest && allowParentSubmissions
       );
+
+      if (groupId > 0) {
+        await supabase
+          .from('communities')
+          .update({ hub_category: isKidsContest ? 'kids' : hubCategory })
+          .eq('vk_group_id', groupId);
+      }
+
       setTheme('');
       setThemeImageData('');
       setSubmissionDeadline('');
@@ -178,6 +213,7 @@ export function AdminCreateGameSection({
                   const checked = e.target.checked;
                   setIsKidsContest(checked);
                   if (checked) {
+                    setHubCategory('kids');
                     setGameFormat('creative');
                     setGameAccessMode('open');
                   }
@@ -257,6 +293,41 @@ export function AdminCreateGameSection({
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-slate-900/5 via-emerald-500/5 to-teal-500/10 p-3.5 shadow-inner">
+            <label className="font-ui mb-2 block text-xs font-bold text-stone-700">
+              Раздел (хаб) на главной «Арене»
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {HUB_CHOICES.map((h) => {
+                const active = (isKidsContest ? 'kids' : hubCategory) === h.id;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => {
+                      setHubCategory(h.id);
+                      if (h.id === 'kids') {
+                        setIsKidsContest(true);
+                        setGameFormat('creative');
+                        setGameAccessMode('open');
+                      } else if (isKidsContest) {
+                        setIsKidsContest(false);
+                      }
+                    }}
+                    className={`font-ui flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                      active
+                        ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 shadow-[0_6px_16px_-3px_rgba(16,185,129,0.55),inset_0_1px_1px_rgba(255,255,255,0.7)]'
+                        : 'border border-stone-200/80 bg-white/80 text-stone-700 shadow-2xs hover:-translate-y-0.5 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span className="text-base">{h.icon}</span>
+                    <span className="truncate">{h.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div>
