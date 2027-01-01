@@ -1,3 +1,455 @@
+import { ArrowLeft, CheckCircle2, Download, FileText, Film, Pencil, Sparkles, X } from 'lucide-react';
+import { useState } from 'react';
+import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
+import { generateContestTrailerVideo } from '@/lib/trailerCanvas';
+import { createYookassaPayment } from '@/lib/api';
+import { formatMsk } from '@/lib/phase';
+import type { ArchiveGame, Game, Poem } from '@/lib/types';
+
+export interface DiplomaItemInput {
+  place: number;
+  likes: number;
+  poem: Poem;
+  authorName: string;
+}
+
+interface Props {
+  items: DiplomaItemInput[];
+  game?: Game | ArchiveGame | null;
+  groupTitle?: string;
+  organizerName?: string;
+  isKids: boolean;
+  isFestivalPlan?: boolean;
+  onClose: () => void;
+  onNotify?: (message: string) => void;
+}
+
+type GeneratedDiploma = { id: string; place: number; authorName: string; dataUrl: string };
+
+const PLACE_STYLES: Record<number, { roman: string; borderHex: string; accentHex: string }> = {
+  1: { roman: 'I МЕСТО', borderHex: '#b45309', accentHex: '#fef3c7' },
+  2: { roman: 'II МЕСТО', borderHex: '#57534e', accentHex: '#f5f5f4' },
+  3: { roman: 'III МЕСТО', borderHex: '#c2410c', accentHex: '#ffedd5' },
+};
+
+const PARTICIPANT_STYLE = { roman: 'УЧАСТНИК', borderHex: '#047857', accentHex: '#d1fae5' };
+const STORAGE_KEY_TITLE = 'tt_diploma_community_title';
+
+function getInitialCommunityTitle(groupTitle?: string): string {
+  const raw = (groupTitle || '').trim();
+  if (raw && !/^клуб\s*\/\s*группа\s*№/i.test(raw)) return raw;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_TITLE);
+    if (saved && saved.trim()) return saved.trim();
+  } catch {}
+  return '';
+}
+
+export function DiplomasModal({
+  items,
+  game,
+  groupTitle,
+  organizerName,
+  isKids,
+  isFestivalPlan,
+  onClose,
+  onNotify,
+}: Props) {
+  const [customTitle, setCustomTitle] = useState(() => getInitialCommunityTitle(groupTitle));
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(items.map((it) => [it.poem.id, true]))
+  );
+  const [editedNames, setEditedNames] = useState<Record<string, string>>(() =>
+    Object.fromEntries(items.map((it) => [it.poem.id, it.authorName]))
+  );
+  const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [generatedList, setGeneratedList] = useState<GeneratedDiploma[]>([]);
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+
+  const prizeWinners = items.filter((it) => it.place >= 1 && it.place <= 3);
+  const [selectedWinnerId, setSelectedWinnerId] = useState<string>(
+    () => prizeWinners[0]?.poem.id || items[0]?.poem.id || ''
+  );
+
+  const handleGenerateTrailer = async (options?: { isVip?: boolean; singleWinnerItem?: DiplomaItemInput }) => {
+    if (videoBusy || items.length === 0) return;
+    setVideoBusy(true);
+    setVideoProgress(0);
+    try {
+      const targetItems = options?.singleWinnerItem ? [options.singleWinnerItem] : items;
+      const blob = await generateContestTrailerVideo({
+        gameTheme: game?.theme || customTitle || 'Творческий турнир',
+        gameNumber: game?.number || 1,
+        communityTitle: customTitle.trim(),
+        isKids,
+        isVip: options?.isVip === true,
+        singleWinner: Boolean(options?.singleWinnerItem),
+        items: targetItems.map((it) => ({
+          place: it.place,
+          likes: it.likes,
+          poem: it.poem,
+          authorName: (editedNames[it.poem.id] ?? it.authorName).trim() || it.authorName,
+        })),
+        onProgress: (p) => setVideoProgress(p),
+      });
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      const url = URL.createObjectURL(blob);
+      setVideoUrl(url);
+      onNotify?.(
+        options?.isVip
+          ? 'VIP-видеоклип с музыкой и золотыми искрами готов!'
+          : 'Видеоклип готов! Смотрите ниже или сохраните себе.'
+      );
+    } catch {
+      onNotify?.('Не удалось записать видео на этом устройстве. Попробуйте в браузере Chrome или Яндекс.');
+    } finally {
+      setVideoBusy(false);
+    }
+  };
+
+  const handleTitleChange = (val: string) => {
+    setCustomTitle(val);
+    try {
+      localStorage.setItem(STORAGE_KEY_TITLE, val);
+    } catch {}
+  };
+
+  const handleGenerate = async () => {
+    const activeItems = items.filter((it) => selectedIds[it.poem.id] !== false);
+    if (busy || activeItems.length === 0) return;
+    setBusy(true);
+    try {
+      const trimmedTitle = customTitle.trim();
+      try {
+        localStorage.setItem(STORAGE_KEY_TITLE, trimmedTitle);
+      } catch {}
+
+      const dateStr = game?.voting_deadline
+        ? formatMsk(game.voting_deadline).split(',')[0] || new Date().toLocaleDateString('ru-RU')
+        : new Date().toLocaleDateString('ru-RU');
+      const gameTheme = game?.theme ? `«${game.theme}»` : '';
+      const gameNum = game?.number ? `Выпуск №${game.number}` : 'Творческий конкурс';
+
+      const list: GeneratedDiploma[] = [];
+      for (const item of activeItems) {
+        const st = PLACE_STYLES[item.place] || PARTICIPANT_STYLE;
+        const workTitle = item.poem.title ? `«${item.poem.title}»` : `Произведение №${item.poem.number}`;
+        const finalAuthor = (editedNames[item.poem.id] ?? item.authorName).trim() || item.authorName;
+
+        const dataUrl = await renderDiplomaDataUrl({
+          communityName: trimmedTitle,
+          organizerName: organizerName || '',
+          logoDataUrl: null,
+          isKids,
+          romanPlace: st.roman,
+          borderHex: st.borderHex,
+          accentHex: st.accentHex,
+          authorName: finalAuthor,
+          workTitle,
+          gameNum,
+          gameTheme,
+          dateStr,
+        });
+        list.push({ id: item.poem.id, place: item.place, authorName: finalAuthor, dataUrl });
+      }
+      setGeneratedList(list);
+      onNotify?.('Дипломы сформированы! Можно скачать все одним PDF или по отдельности.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadAllPdf = async () => {
+    if (pdfBusy || generatedList.length === 0) return;
+    setPdfBusy(true);
+    try {
+      const blob = await buildDiplomasPdfBlob(generatedList.map((d) => d.dataUrl));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Дипломы${game?.number ? `_выпуск_${game.number}` : ''}_${generatedList.length}_шт.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      onNotify?.('PDF-файл со всеми дипломами скачивается!');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const selectedCount = items.filter((it) => selectedIds[it.poem.id] !== false).length;
+  const previewItem = items.find((it) => selectedIds[it.poem.id] !== false) || items[0];
+  const previewAuthorName = previewItem
+    ? (editedNames[previewItem.poem.id] ?? previewItem.authorName).trim() || previewItem.authorName
+    : '';
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md">
+      <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto border border-emerald-400/30 p-5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.18)]">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold text-stone-900">Именные дипломы и клип выпуска</h3>
+            <p className="font-ui mt-0.5 text-xs text-stone-500">
+              Комплект А4 для печати — {selectedCount} из {items.length} шт.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-stone-200/70 bg-stone-100/70 p-1.5 text-stone-500 shadow-xs transition hover:scale-105 hover:text-stone-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {generatedList.length > 0 ? (
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setGeneratedList([])}
+                className="btn-secondary px-3 py-1.5 text-xs"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Изменить данные
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDownloadAllPdf()}
+                disabled={pdfBusy}
+                className="font-ui inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-[0_6px_18px_-3px_rgba(245,158,11,0.55),inset_0_1px_1px_rgba(255,255,255,0.6)] transition hover:-translate-y-0.5 disabled:opacity-60"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {pdfBusy ? 'Собираем PDF…' : `Скачать все одним PDF (${generatedList.length})`}
+              </button>
+            </div>
+
+            {generatedList.map((d) => (
+              <div
+                key={`${d.place}-${d.id}`}
+                className="space-y-2 rounded-2xl border border-stone-200/80 bg-stone-50/80 p-3 shadow-md"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-ui font-semibold text-stone-800">
+                    {d.place > 0 && d.place <= 3 ? `${d.place} место` : 'Участник'} — {d.authorName}
+                  </span>
+                  <a
+                    href={d.dataUrl}
+                    download={`Диплом_${d.place > 0 && d.place <= 3 ? `${d.place}_место` : 'Участник'}_${d.authorName.replace(/\s+/g, '_')}.png`}
+                    className="btn-primary px-2.5 py-1 text-[11px]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    PNG
+                  </a>
+                </div>
+                <img
+                  src={d.dataUrl}
+                  alt={`Диплом ${d.authorName}`}
+                  className="w-full rounded-xl border border-stone-200 shadow-lg"
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <div className="space-y-1.5 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
+              <label className="font-ui flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+                <Pencil className="h-3.5 w-3.5 text-emerald-500" />
+                Название сообщества / площадки (запоминается):
+              </label>
+              <input
+                type="text"
+                value={customTitle}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                placeholder="Например: Клуб «Золотые руки» или Группа «Котята»"
+                maxLength={140}
+                className="input text-xs"
+              />
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <p className="font-ui text-xs font-semibold text-stone-700">Кому печатать (имена можно править):</p>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, true])))}
+                    className="font-ui rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 ring-1 ring-emerald-500/30 hover:bg-emerald-500/25"
+                  >
+                    Все ({items.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, it.place >= 1 && it.place <= 3])))
+                    }
+                    className="font-ui rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 ring-1 ring-amber-500/30 hover:bg-amber-500/25"
+                  >
+                    1–3 места
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(Object.fromEntries(items.map((it) => [it.poem.id, false])))}
+                    className="font-ui rounded-lg bg-stone-200/60 px-2 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-300/60"
+                  >
+                    Снять
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                {items.map((item) => {
+                  const checked = selectedIds[item.poem.id] !== false;
+                  const isPrize = item.place >= 1 && item.place <= 3;
+                  return (
+                    <div key={item.poem.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setSelectedIds((p) => ({ ...p, [item.poem.id]: !checked }))}
+                        className="h-4 w-4 shrink-0 accent-emerald-600"
+                      />
+                      <span
+                        className={`font-ui w-16 shrink-0 rounded-lg px-1.5 py-1 text-center text-[10px] font-bold shadow-xs ${
+                          isPrize
+                            ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950'
+                            : 'bg-emerald-500/20 text-emerald-700'
+                        }`}
+                      >
+                        {isPrize ? `${item.place} место` : 'Участник'}
+                      </span>
+                      <input
+                        type="text"
+                        value={editedNames[item.poem.id] ?? item.authorName}
+                        onChange={(e) => setEditedNames((p) => ({ ...p, [item.poem.id]: e.target.value }))}
+                        disabled={!checked}
+                        maxLength={100}
+                        className="input py-1 text-xs disabled:opacity-50"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-amber-50 via-white to-amber-100/70 p-5 text-center shadow-[0_14px_30px_-8px_rgba(217,119,6,0.3),inset_0_2px_4px_rgba(255,255,255,0.9)]">
+              {customTitle.trim() && (
+                <p className="font-ui text-[10px] font-bold uppercase tracking-wider text-stone-600">
+                  {customTitle.trim()}
+                </p>
+              )}
+              <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
+              <span className="mt-2 inline-block rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-3.5 py-0.5 font-ui text-[11px] font-bold text-slate-950 shadow-sm">
+                {previewItem && previewItem.place >= 1 && previewItem.place <= 3
+                  ? `${previewItem.place} МЕСТО`
+                  : 'УЧАСТНИК'}
+              </span>
+              {previewItem && (
+                <div className="mt-3">
+                  <p className="font-serif text-base font-bold text-emerald-950">{previewAuthorName}</p>
+                  <p className="font-ui mt-1 text-xs text-stone-600">
+                    {game?.theme ? `За участие в конкурсе «${game.theme}»` : 'За победу в творческом конкурсе'}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="font-ui flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-500">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Открыто бесплатно для всех участников и организаторов</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleGenerate()}
+                disabled={busy || selectedCount === 0}
+                className="btn-primary w-full justify-center py-3 text-xs shadow-[0_8px_24px_-4px_rgba(16,185,129,0.55),inset_0_1px_1px_rgba(255,255,255,0.5)]"
+              >
+                <Download className="h-4 w-4" />
+                <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
+              </button>
+
+              <div className="mt-3 space-y-2.5 border-t border-stone-200/70 pt-3.5">
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateTrailer({ isVip: false })}
+                  disabled={videoBusy || items.length === 0}
+                  onClick={() => void handleGenerateTrailer({ isVip: false })}
+                  disabled={videoBusy || items.length === 0}
+                  className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-400/50 bg-gradient-to-b from-emerald-500/20 to-teal-600/25 px-3 py-2.5 text-xs font-bold text-emerald-400 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] transition hover:-translate-y-0.5"
+                >
+                  <Film className="h-4 w-4 text-emerald-400" />
+                  <span>
+                    {videoBusy
+                      ? `Монтируем клип… ${videoProgress}%`
+                      : 'Видеоклип турнира 9:16 (бесплатно, без звука)'}
+                  </span>
+                </button>
+
+                {videoUrl && (
+                  <div className="space-y-2 rounded-2xl border border-emerald-400/40 bg-slate-950 p-3 text-center shadow-lg">
+                    <video src={videoUrl} controls playsInline className="mx-auto max-h-72 rounded-xl" />
+                    <a
+                      href={videoUrl}
+                      download={`Клип_Турнир_Талантов_выпуск_${game?.number || 1}.webm`}
+                      className="btn-primary w-full py-2 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Сохранить видеофайл на устройство
+                    </a>
+                  </div>
+                )}
+
+                {isFestivalPlan ? (
+                  <div className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 shadow-inner">
+                    <p className="font-ui text-center text-[11px] font-bold text-amber-400">
+                      👑 VIP-студия клипов с живой музыкой и золотыми искрами (тариф «Фестиваль»)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateTrailer({ isVip: true })}
+                      disabled={videoBusy || items.length === 0}
+                      className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Общий VIP-клип выпуска с музыкой (бесплатно)</span>
+                    </button>
+
+                    {(prizeWinners.length > 0 ? prizeWinners : items).length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <select
+                          value={selectedWinnerId}
+                          onChange={(e) => setSelectedWinnerId(e.target.value)}
+                          className="input py-1.5 text-xs"
+                        >
+                          {(prizeWinners.length > 0 ? prizeWinners : items).map((w) => {
+                            const name = (editedNames[w.poem.id] ?? w.authorName).trim() || w.authorName;
+                            return (
+                              <option key={w.poem.id} value={w.poem.id}>
+                                {w.place > 0 ? `${w.place} место — ` : ''}
+                                {name} (№{w.poem.number})
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = items.find((it) => it.poem.id === selectedWinnerId) || items.at(0);
+                            if (target) void handleGenerateTrailer({ isVip: true, singleWinnerItem: target });
+                          }}
+                          disabled={videoBusy}
+                          className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300/70 bg-gradient-to-b from-purple-600 to-indigo-700 px-3 py-2.5 text-xs font-bold text-white shadow-[0_6px_18px_-3px_rgba(139,92,246,0.5),inset_0_1px_1px_rgba(255,255,255,0.4)] transition hover:-translate-y-0.5"
+                        >
+                          <Sparkles className="h-4 w-4 text-amber-300" />
+                          <span>Персональный VIP-клип победителя (бесплатно)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 shadow-inner">
                     <p className="font-ui text-center text-[11px] font-bold text-amber-400">
