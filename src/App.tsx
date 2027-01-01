@@ -23,6 +23,7 @@ import { AuthorCollection } from './components/AuthorCollection';
 import { ClubChat } from './components/ClubChat';
 import { ConnectCommunity, loadSavedGroups, rememberConnectedGroup } from './components/ConnectCommunity';
 import { Countdown } from './components/Countdown';
+import { DuelArena } from './components/DuelArena';
 import { EmptyState } from './components/EmptyState';
 import { GamesArchive } from './components/GamesArchive';
 import { KidsSelectorBanner } from './components/KidsSelectorBanner';
@@ -33,7 +34,7 @@ import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { Toast, type ToastMessage } from './components/Toast';
 import { WelcomeSetup } from './components/WelcomeSetup';
 import { WinnersBlock } from './components/WinnersBlock';
-import { ensureMembership, getAppState, registerOrLogin, setNotificationSubscription } from './lib/api';
+import { ensureMembership, getAppState, registerOrLogin, setNotificationSubscription, toggleLike } from './lib/api';
 import { computeWinners, formatMsk, PHASE_LABELS, phaseOfGame } from './lib/phase';
 import { termsFor } from './lib/terms';
 import { buildInvitationText } from './lib/texts';
@@ -1089,6 +1090,18 @@ export function App() {
                 <span>Авторы пока скрыты. Голосуйте за понравившиеся работы и оставляйте анонимные рецензии.</span>
               </div>
             )}
+            
+         {livePhase === 'voting' && !inspectMode && (
+           <DuelArena
+             poems={poemsList}
+             currentUserId={user.vk_id}
+             canVote={true}
+             onToggleLike={async (poemId) => {
+               await toggleLike(user.vk_id, groupId, poemId);
+               await refresh();
+             }}
+           />
+         )}
 
             <section className="space-y-4">
               <div className="flex items-center justify-between px-1">
