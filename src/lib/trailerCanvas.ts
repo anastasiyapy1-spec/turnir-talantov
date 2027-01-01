@@ -324,3 +324,21 @@ export async function generateContestTrailerVideo(params: TrailerParams): Promis
   recorder.start();
   let tick = 0;
 
+  for (let s = -1; s < topWorks.length; s++) {
+    for (let f = 0; f < framesPerSlide; f++) {
+      drawFrame(s, f / framesPerSlide, tick++);
+      const done = ((s + 1) * framesPerSlide + f) / (totalSlides * framesPerSlide);
+      params.onProgress?.(Math.min(99, Math.round(done * 100)));
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
+  return new Promise((resolve) => {
+    recorder.onstop = () => {
+      music.stop();
+      params.onProgress?.(100);
+      resolve(new Blob(chunks, { type: mimeType }));
+    };
+    recorder.stop();
+  });
+}
