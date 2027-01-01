@@ -69,16 +69,25 @@ export function DiplomasModal({
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
-  const handleGenerateTrailer = async () => {
+  const prizeWinners = items.filter((it) => it.place >= 1 && it.place <= 3);
+  const [selectedWinnerId, setSelectedWinnerId] = useState<string>(
+    () => prizeWinners[0]?.poem.id || items[0]?.poem.id || ''
+  );
+
+  const handleGenerateTrailer = async (options?: { isVip?: boolean; singleWinnerItem?: DiplomaItemInput }) => {
     if (videoBusy || items.length === 0) return;
     setVideoBusy(true);
     setVideoProgress(0);
     try {
+      const targetItems = options?.singleWinnerItem ? [options.singleWinnerItem] : items;
       const blob = await generateContestTrailerVideo({
         gameTheme: game?.theme || customTitle || 'Творческий турнир',
         gameNumber: game?.number || 1,
+        communityTitle: customTitle.trim(),
         isKids,
-        items: items.map((it) => ({
+        isVip: options?.isVip === true,
+        singleWinner: Boolean(options?.singleWinnerItem),
+        items: targetItems.map((it) => ({
           place: it.place,
           likes: it.likes,
           poem: it.poem,
@@ -89,7 +98,11 @@ export function DiplomasModal({
       if (videoUrl) URL.revokeObjectURL(videoUrl);
       const url = URL.createObjectURL(blob);
       setVideoUrl(url);
-      onNotify?.('Видеоклип готов! Смотрите ниже или сохраните себе.');
+      onNotify?.(
+        options?.isVip
+          ? 'VIP-видеоклип с музыкой и золотыми искрами готов!'
+          : 'Видеоклип готов! Смотрите ниже или сохраните себе.'
+      );
     } catch {
       onNotify?.('Не удалось записать видео на этом устройстве. Попробуйте в браузере Chrome или Яндекс.');
     } finally {
@@ -358,19 +371,18 @@ export function DiplomasModal({
                 <Download className="h-4 w-4" />
                 <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
               </button>
-
-              <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-stone-200/70 pt-3.5">
+              <div className="mt-3 space-y-2.5 border-t border-stone-200/70 pt-3.5">
                 <button
                   type="button"
-                  onClick={() => void handleGenerateTrailer()}
+                  onClick={() => void handleGenerateTrailer({ isVip: false })}
                   disabled={videoBusy || items.length === 0}
                   className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-400/50 bg-gradient-to-b from-emerald-500/20 to-teal-600/25 px-3 py-2.5 text-xs font-bold text-emerald-400 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] transition hover:-translate-y-0.5"
                 >
                   <Film className="h-4 w-4 text-emerald-400" />
                   <span>
                     {videoBusy
-                      ? `Монтируем 3D-клип… ${videoProgress}%`
-                      : 'Скачать видеоклип турнира 9:16 (бесплатно)'}
+                      ? `Монтируем клип… ${videoProgress}%`
+                      : 'Видеоклип турнира 9:16 (бесплатно, без звука)'}
                   </span>
                 </button>
 
@@ -389,15 +401,52 @@ export function DiplomasModal({
                 )}
 
                 {isFestivalPlan ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleGenerateTrailer()}
-                    disabled={videoBusy || items.length === 0}
-                    className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-3 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span>Создать VIP-клип (включено в тариф «Фестиваль»)</span>
-                  </button>
+                  <div className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 shadow-inner">
+                    <p className="font-ui text-center text-[11px] font-bold text-amber-400">
+                      👑 VIP-студия клипов с музыкой и золотыми искрами (тариф «Фестиваль»)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateTrailer({ isVip: true })}
+                      disabled={videoBusy || items.length === 0}
+                      className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Общий VIP-клип выпуска с музыкой (бесплатно)</span>
+                    </button>
+
+                    {(prizeWinners.length > 0 ? prizeWinners : items).length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <select
+                          value={selectedWinnerId}
+                          onChange={(e) => setSelectedWinnerId(e.target.value)}
+                          className="input py-1.5 text-xs"
+                        >
+                          {(prizeWinners.length > 0 ? prizeWinners : items).map((w) => {
+                            const name = (editedNames[w.poem.id] ?? w.authorName).trim() || w.authorName;
+                            return (
+                              <option key={w.poem.id} value={w.poem.id}>
+                                {w.place > 0 ? `${w.place} место — ` : ''}
+                                {name} (№{w.poem.number})
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = items.find((it) => it.poem.id === selectedWinnerId) || items[0];
+                            if (target) void handleGenerateTrailer({ isVip: true, singleWinnerItem: target });
+                          }}
+                          disabled={videoBusy}
+                          className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300/70 bg-gradient-to-b from-purple-600 to-indigo-700 px-3 py-2.5 text-xs font-bold text-white shadow-[0_6px_18px_-3px_rgba(139,92,246,0.5),inset_0_1px_1px_rgba(255,255,255,0.4)] transition hover:-translate-y-0.5"
+                        >
+                          <Sparkles className="h-4 w-4 text-amber-300" />
+                          <span>Персональный VIP-клип победителя (бесплатно)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -406,8 +455,8 @@ export function DiplomasModal({
                         const payUrl = await createYookassaPayment({
                           userVkId: items[0]?.poem.author?.vk_id || 'guest',
                           itemType: 'vip_clip',
-                          amount: 249,
-                          description: `VIP-видеоклип с песней (Выпуск №${game?.number || 1})`,
+                          amount: 99,
+                          description: `VIP-видеоклип с музыкой (Выпуск №${game?.number || 1})`,
                         });
                         window.open(payUrl, '_blank', 'noopener,noreferrer');
                       } catch {
@@ -417,7 +466,7 @@ export function DiplomasModal({
                     className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-3 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
                   >
                     <Sparkles className="h-4 w-4" />
-                    <span>Заказать VIP-клип с именной песней (249 ₽)</span>
+                    <span>Заказать VIP-клип с музыкой и эффектами (99 ₽)</span>
                   </button>
                 )}
               </div>
