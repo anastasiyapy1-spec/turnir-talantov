@@ -1,181 +1,3 @@
-export interface DiplomaRenderParams {
-  communityName: string;
-  organizerName: string;
-  logoDataUrl?: string | null;
-  customTemplateUrl?: string | null;
-  customHeading?: string;
-  isKids: boolean;
-  romanPlace: string;
-  borderHex: string;
-  accentHex: string;
-  authorName: string;
-  workTitle: string;
-  gameNum: string;
-  gameTheme: string;
-  dateStr: string;
-}
-
-function drawRoundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
-
-function wrapCanvasText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight: number
-): number {
-  const words = text.split(' ');
-  let line = '';
-  let currY = y;
-  for (let n = 0; n < words.length; n++) {
-    const testLine = line + words[n] + ' ';
-    if (ctx.measureText(testLine).width > maxWidth && n > 0) {
-      ctx.fillText(line.trim(), x, currY);
-      line = words[n] + ' ';
-      currY += lineHeight;
-    } else {
-      line = testLine;
-    }
-  }
-  ctx.fillText(line.trim(), x, currY);
-  return currY + lineHeight;
-}
-
-// Фирменный 3D-герб «Всероссийской арены „Турнир талантов“» по умолчанию
-function drawDefaultArenaEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-  ctx.save();
-  ctx.shadowColor = 'rgba(245, 158, 11, 0.45)';
-  ctx.shadowBlur = 22;
-  ctx.shadowOffsetY = 8;
-
-  const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  grad.addColorStop(0, '#fde047');
-  grad.addColorStop(0.5, '#f59e0b');
-  grad.addColorStop(1, '#b45309');
-
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `bold ${Math.round(r * 0.9)}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText('🏆', cx, cy + Math.round(r * 0.32));
-}
-
-// Официальная синяя круглая печать + каллиграфическая подпись оргкомитета
-function drawOfficialBlueStamp(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate((-8 * Math.PI) / 180);
-
-  const blue = '#1d4ed8';
-  ctx.strokeStyle = blue;
-  ctx.fillStyle = blue;
-  ctx.globalAlpha = 0.82;
-
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 86, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.arc(0, 0, 76, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(0, 0, 50, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 11px sans-serif';
-  ctx.fillText('★ ВСЕРОССИЙСКАЯ АРЕНА ★', 0, -58);
-  ctx.fillText('ТУРНИР ТАЛАНТОВ', 0, 66);
-
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText('ОФИЦИАЛЬНО', 0, -6);
-  ctx.font = '600 11px sans-serif';
-  ctx.fillText('ПОДТВЕРЖДЕНО', 0, 14);
-
-  // Каллиграфический росчерк оргкомитета поверх печати
-  ctx.strokeStyle = '#1e3a8a';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(-55, 25);
-  ctx.bezierCurveTo(-25, -25, -5, 35, 18, -12);
-  ctx.bezierCurveTo(32, -32, 42, 18, 68, -4);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number) {
-  const stars = [
-    { x: 155, y: 165, r: 22, color: '#fbbf24' },
-    { x: W - 155, y: 165, r: 22, color: '#34d399' },
-    { x: 145, y: 690, r: 16, color: '#60a5fa' },
-    { x: W - 145, y: 690, r: 16, color: '#f472b6' },
-    { x: 165, y: 1220, r: 20, color: '#a78bfa' },
-    { x: W - 165, y: 1220, r: 20, color: '#fb923c' },
-  ];
-  for (const s of stars) {
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.fillStyle = s.color;
-    ctx.globalAlpha = 0.5;
-    ctx.beginPath();
-    for (let i = 0; i < 5; i++) {
-      ctx.lineTo(Math.cos(((18 + i * 72) * Math.PI) / 180) * s.r, -Math.sin(((18 + i * 72) * Math.PI) / 180) * s.r);
-      ctx.lineTo(
-        Math.cos(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45),
-        -Math.sin(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45)
-      );
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
 export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise<string> {
   const W = 1240;
   const H = 1754;
@@ -189,11 +11,9 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   if (customBgImg) {
     ctx.drawImage(customBgImg, 0, 0, W, H);
   } else {
-    // Белоснежный фон для бережной печати на любом принтере
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
 
-    // Лёгкие полупрозрачные акварельные блики по углам (минимум тонера, максимум объёма)
     const glow1 = ctx.createRadialGradient(180, 200, 10, 180, 200, 420);
     glow1.addColorStop(0, params.isKids ? 'rgba(251, 191, 36, 0.14)' : 'rgba(16, 185, 129, 0.10)');
     glow1.addColorStop(1, 'rgba(255, 255, 255, 0)');
@@ -210,7 +30,6 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
       drawKidsDecorations(ctx, W, H);
     }
 
-    // Объёмная светлая 3D-карточка с мягкой тенью и современным градиентным контуром
     ctx.save();
     ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
     ctx.shadowBlur = 36;
@@ -235,28 +54,26 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
     drawRoundRect(ctx, 64, 64, W - 128, H - 128, 44);
     ctx.stroke();
 
-    // Внутренний тонкий световой контур
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
     ctx.lineWidth = 1.5;
     drawRoundRect(ctx, 84, 84, W - 168, H - 168, 32);
     ctx.stroke();
   }
 
-  // Логотип площадки или фирменный 3D-герб Всероссийской арены по умолчанию
-  let topY = 240;
+  let topY = 268;
   if (params.logoDataUrl) {
     const logoImg = await loadImageSafe(params.logoDataUrl);
     if (logoImg) {
       const scale = Math.min(116 / logoImg.width, 116 / logoImg.height);
       const lw = logoImg.width * scale;
       const lh = logoImg.height * scale;
-      ctx.drawImage(logoImg, (W - lw) / 2, 112, lw, lh);
-      topY = 112 + lh + 48;
+      ctx.drawImage(logoImg, (W - lw) / 2, 108, lw, lh);
+      topY = 108 + lh + 64;
     } else {
-      drawDefaultArenaEmblem(ctx, W / 2, 156, 54);
+      drawDefaultArenaEmblem(ctx, W / 2, 152, 54);
     }
   } else if (!customBgImg) {
-    drawDefaultArenaEmblem(ctx, W / 2, 156, 54);
+    drawDefaultArenaEmblem(ctx, W / 2, 152, 54);
   }
 
   ctx.textAlign = 'center';
@@ -270,7 +87,7 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
       const afterOrgY = wrapCanvasText(ctx, rawComName.toUpperCase(), W / 2, topY, W - 260, 44);
       ctx.fillStyle = '#059669';
       ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('Всероссийская арена «Турнир талантов»', W / 2, afterOrgY + 8);
+      ctx.fillText('Всероссийская арена «Турнир талантов»', W / 2, afterOrgY + 12);
     } else {
       ctx.fillStyle = '#059669';
       ctx.font = 'bold 26px sans-serif';
@@ -278,21 +95,19 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
     }
   }
 
-  // Заголовок документа
   const headingText = (params.customHeading || 'ДИПЛОМ').trim();
   ctx.fillStyle = '#0f172a';
   ctx.font = headingText.length > 8 ? '900 66px sans-serif' : '900 92px sans-serif';
-  ctx.fillText(headingText, W / 2, 480);
+  ctx.fillText(headingText, W / 2, 505);
 
   ctx.fillStyle = '#475569';
   ctx.font = '600 26px sans-serif';
-  ctx.fillText(params.isKids ? 'ПОБЕДИТЕЛЯ ТВОРЧЕСКОГО КОНКУРСА' : 'ЛАУРЕАТА ТВОРЧЕСКОГО КОНКУРСА', W / 2, 534);
+  ctx.fillText(params.isKids ? 'ПОБЕДИТЕЛЯ ТВОРЧЕСКОГО КОНКУРСА' : 'ЛАУРЕАТА ТВОРЧЕСКОГО КОНКУРСА', W / 2, 558);
 
-  // Объёмная золотая 3D-плашка с мягкой тенью
   const badgeW = 380;
   const badgeH = 76;
   const badgeX = (W - badgeW) / 2;
-  const badgeY = 590;
+  const badgeY = 612;
 
   ctx.save();
   ctx.shadowColor = 'rgba(217, 119, 6, 0.35)';
@@ -318,11 +133,11 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
 
   ctx.fillStyle = '#64748b';
   ctx.font = 'italic 30px Georgia, serif';
-  ctx.fillText('Награждается', W / 2, 770);
+  ctx.fillText('Награждается', W / 2, 785);
 
   ctx.fillStyle = '#064e3b';
   ctx.font = 'bold 58px Georgia, serif';
-  const afterAuthorY = wrapCanvasText(ctx, params.authorName, W / 2, 855, W - 240, 68);
+  const afterAuthorY = wrapCanvasText(ctx, params.authorName, W / 2, 870, W - 240, 68);
 
   ctx.strokeStyle = '#cbd5e1';
   ctx.lineWidth = 2;
@@ -331,7 +146,6 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   ctx.lineTo(W - 220, afterAuthorY - 40);
   ctx.stroke();
 
-  // Название работы и наименование конкурса — строго на разных строках, без номера выпуска
   ctx.fillStyle = '#1e293b';
   ctx.font = '32px sans-serif';
 
@@ -352,11 +166,11 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
     wrapCanvasText(ctx, `в конкурсе ${cleanTheme}`, W / 2, descY + 8, W - 240, 46);
   }
 
-  // Подвал диплома: слева синяя гербовая печать + росчерк М. Троянуца, справа автодата итогов
-  const footerY = H - 205;
+  const footerY = H - 175;
+  const showOfficialDetails = params.useArenaStampAndDate !== false;
 
-  if (!customBgImg && !params.logoDataUrl) {
-    drawOfficialBlueStamp(ctx, 325, footerY - 38);
+  if (showOfficialDetails) {
+    drawOfficialBlueStamp(ctx, 275, footerY - 94);
   }
 
   ctx.strokeStyle = '#94a3b8';
@@ -368,7 +182,7 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   ctx.lineTo(W - 140, footerY);
   ctx.stroke();
 
-  if (params.dateStr) {
+  if (showOfficialDetails && params.dateStr) {
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 26px sans-serif';
     ctx.fillText(params.dateStr, W - 325, footerY - 14);
@@ -377,11 +191,15 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   ctx.fillStyle = '#64748b';
   ctx.font = '20px sans-serif';
   ctx.fillText(
-    params.isKids ? 'Оргкомитет / Воспитатель' : 'Оргкомитет арены',
+    showOfficialDetails ? 'Оргкомитет арены' : 'Подпись организатора / печать',
     325,
     footerY + 34
   );
-  ctx.fillText('Дата подведения итогов', W - 325, footerY + 34);
+  ctx.fillText(
+    showOfficialDetails ? 'Дата подведения итогов' : 'Дата',
+    W - 325,
+    footerY + 34
+  );
 
   return canvas.toDataURL('image/png');
 }
