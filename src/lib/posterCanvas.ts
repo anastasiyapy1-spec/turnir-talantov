@@ -164,7 +164,7 @@ export async function generateContestPosterDataUrl(params: PosterParams): Promis
   if (cleanCommunity) {
     ctx.fillStyle = '#34d399';
     ctx.font = 'bold 46px sans-serif';
-    cursorY = drawWrappedText(ctx, cleanCommunity, W / 2, cursorY, W - 200, 56, 2) + 28;
+    cursorY = drawWrappedText(ctx, rawTheme, W / 2, cursorY, W - 180, 82, 3) + 18;
   }
 
   // Объёмный золотой 3D-бейдж «ВЫПУСК №...» (без слова Открытый)
