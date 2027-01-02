@@ -2,6 +2,8 @@ export interface DiplomaRenderParams {
   communityName: string;
   organizerName: string;
   logoDataUrl?: string | null;
+  customTemplateUrl?: string | null;
+  customHeading?: string;
   isKids: boolean;
   romanPlace: string;
   borderHex: string;
@@ -153,7 +155,6 @@ function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
     img.src = src;
   });
 }
-
 export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise<string> {
   const W = 1240;
   const H = 1754;
@@ -162,15 +163,21 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = params.isKids ? '#fffbeb' : '#fffdf9';
-  ctx.fillRect(0, 0, W, H);
-  if (params.isKids) drawKidsDecorations(ctx, W, H);
+  const customBgImg = params.customTemplateUrl ? await loadImageSafe(params.customTemplateUrl) : null;
 
-  ctx.strokeStyle = params.borderHex;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(56, 56, W - 112, H - 112);
-  ctx.lineWidth = 3;
-  ctx.strokeRect(78, 78, W - 156, H - 156);
+  if (customBgImg) {
+    ctx.drawImage(customBgImg, 0, 0, W, H);
+  } else {
+    ctx.fillStyle = params.isKids ? '#fffbeb' : '#fffdf9';
+    ctx.fillRect(0, 0, W, H);
+    if (params.isKids) drawKidsDecorations(ctx, W, H);
+
+    ctx.strokeStyle = params.borderHex;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(56, 56, W - 112, H - 112);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(78, 78, W - 156, H - 156);
+  }
 
   let topY = 165;
   if (params.logoDataUrl) {
@@ -188,22 +195,25 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   const rawComName = (params.communityName || '').trim();
   const isFallbackComName = /^клуб\s*\/\s*группа\s*№/i.test(rawComName);
 
-  if (rawComName && !isFallbackComName) {
-    ctx.fillStyle = '#292524';
-    ctx.font = 'bold 34px Georgia, serif';
-    const afterOrgY = wrapCanvasText(ctx, rawComName.toUpperCase(), W / 2, topY, W - 260, 44);
-    ctx.fillStyle = '#78716c';
-    ctx.font = '21px sans-serif';
-    ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
-  } else {
-    ctx.fillStyle = '#57534e';
-    ctx.font = '600 24px sans-serif';
-    ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, topY + 16);
+  if (!customBgImg) {
+    if (rawComName && !isFallbackComName) {
+      ctx.fillStyle = '#292524';
+      ctx.font = 'bold 34px Georgia, serif';
+      const afterOrgY = wrapCanvasText(ctx, rawComName.toUpperCase(), W / 2, topY, W - 260, 44);
+      ctx.fillStyle = '#78716c';
+      ctx.font = '21px sans-serif';
+      ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, afterOrgY + 10);
+    } else {
+      ctx.fillStyle = '#57534e';
+      ctx.font = '600 24px sans-serif';
+      ctx.fillText('Платформа творческих конкурсов «Турнир талантов»', W / 2, topY + 16);
+    }
   }
 
+  const headingText = (params.customHeading || 'ДИПЛОМ').trim();
   ctx.fillStyle = '#1c1917';
-  ctx.font = 'bold 94px Georgia, serif';
-  ctx.fillText('ДИПЛОМ', W / 2, 480);
+  ctx.font = headingText.length > 8 ? 'bold 68px Georgia, serif' : 'bold 94px Georgia, serif';
+  ctx.fillText(headingText, W / 2, 480);
 
   ctx.fillStyle = '#57534e';
   ctx.font = '600 27px sans-serif';
