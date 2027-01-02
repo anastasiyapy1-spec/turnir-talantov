@@ -413,22 +413,23 @@ export function AdminPanel({
                 onClick={async () => {
                   try {
                     const dataUrl = await generateContestPosterDataUrl({
-                      communityName: `Площадка организатора: ${displayName(user)}`,
+                      communityName: groupTitle || '',
+                      deadlineLabel: `Подведение итогов: ${formatEndDate(cleanCurrentGame.voting_deadline)}`,
                       gameNumber: cleanCurrentGame.number,
                       gameTheme: cleanCurrentGame.theme,
                       groupId,
                       isKids: cleanCurrentGame.is_kids_contest === true,
                     });
                     setPosterPreviewUrl(dataUrl);
-                    onSuccess('Плакат А4 готов! Смотрите предпросмотр ниже.');
+                    onSuccess('Афиша А4 готова! Смотрите предпросмотр ниже.');
                   } catch (err) {
-                    onError(err instanceof Error ? `Ошибка плаката: ${err.message}` : 'Не удалось сформировать плакат');
+                    onError(err instanceof Error ? `Ошибка плаката: ${err.message}` : 'Не удалось сформировать афишу');
                   }
                 }}
                 className="btn-primary w-full text-xs"
               >
                 <Download className="h-4 w-4" />
-                <span>Сформировать печатный плакат А4</span>
+                <span>Сформировать афишу А4 с QR</span>
               </button>
 
               {posterPreviewUrl && (
