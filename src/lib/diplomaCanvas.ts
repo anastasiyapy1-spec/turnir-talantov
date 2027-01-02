@@ -1,3 +1,203 @@
+export interface DiplomaRenderParams {
+  communityName: string;
+  organizerName: string;
+  logoDataUrl?: string | null;
+  customTemplateUrl?: string | null;
+  customHeading?: string;
+  useArenaStampAndDate?: boolean;
+  workImageUrl?: string | null;
+  workExcerpt?: string;
+  isKids: boolean;
+  romanPlace: string;
+  borderHex: string;
+  accentHex: string;
+  authorName: string;
+  workTitle: string;
+  gameNum: string;
+  gameTheme: string;
+  dateStr: string;
+}
+
+function drawRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number
+): number {
+  const words = text.split(' ');
+  let line = '';
+  let currY = y;
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + ' ';
+    if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+      ctx.fillText(line.trim(), x, currY);
+      line = words[n] + ' ';
+      currY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  ctx.fillText(line.trim(), x, currY);
+  return currY + lineHeight;
+}
+
+function drawDefaultArenaEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(245, 158, 11, 0.35)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 6;
+
+  const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  grad.addColorStop(0, '#fef08a');
+  grad.addColorStop(0.5, '#fbbf24');
+  grad.addColorStop(1, '#d97706');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `bold ${Math.round(r * 0.9)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('🏆', cx, cy + Math.round(r * 0.32));
+}
+
+function drawOfficialBlueStamp(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  const blue = '#1e40af';
+  ctx.strokeStyle = blue;
+  ctx.fillStyle = blue;
+  ctx.globalAlpha = 0.85;
+
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 74, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 48, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const topArcText = '★ ВСЕРОССИЙСКАЯ АРЕНА ★';
+  ctx.font = 'bold 10.5px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const rText = 61;
+  const stepTop = 0.132;
+  const startTop = -Math.PI / 2 - ((topArcText.length - 1) * stepTop) / 2;
+  for (let i = 0; i < topArcText.length; i++) {
+    const ang = startTop + i * stepTop;
+    ctx.save();
+    ctx.rotate(ang + Math.PI / 2);
+    ctx.fillText(topArcText[i], 0, -rText);
+    ctx.restore();
+  }
+
+  const botArcText = 'ТУРНИР ТАЛАНТОВ';
+  const stepBot = 0.145;
+  const startBot = Math.PI / 2 + ((botArcText.length - 1) * stepBot) / 2;
+  for (let i = 0; i < botArcText.length; i++) {
+    const ang = startBot - i * stepBot;
+    ctx.save();
+    ctx.rotate(ang - Math.PI / 2);
+    ctx.fillText(botArcText[i], 0, rText);
+    ctx.restore();
+  }
+
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('ОРГКОМИТЕТ', 0, -6);
+  ctx.font = '600 9.5px sans-serif';
+  ctx.fillText('ПОДТВЕРЖДЕНО', 0, 10);
+
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(45, 18);
+  ctx.bezierCurveTo(55, -26, 72, -26, 68, 12);
+  ctx.bezierCurveTo(78, -14, 92, -12, 88, 12);
+  ctx.bezierCurveTo(96, -4, 118, 8, 148, 4);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawKidsDecorations(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  const stars = [
+    { x: 155, y: 165, r: 22, color: '#fbbf24' },
+    { x: W - 155, y: 165, r: 22, color: '#34d399' },
+    { x: 145, y: 690, r: 16, color: '#60a5fa' },
+    { x: W - 145, y: 690, r: 16, color: '#f472b6' },
+    { x: 165, y: 1220, r: 20, color: '#a78bfa' },
+    { x: W - 165, y: 1220, r: 20, color: '#fb923c' },
+  ];
+  for (const s of stars) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.fillStyle = s.color;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      ctx.lineTo(Math.cos(((18 + i * 72) * Math.PI) / 180) * s.r, -Math.sin(((18 + i * 72) * Math.PI) / 180) * s.r);
+      ctx.lineTo(
+        Math.cos(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45),
+        -Math.sin(((54 + i * 72) * Math.PI) / 180) * (s.r * 0.45)
+      );
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
 export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise<string> {
   const W = 1240;
   const H = 1754;
@@ -163,7 +363,82 @@ export async function renderDiplomaDataUrl(params: DiplomaRenderParams): Promise
   if (cleanTheme) {
     ctx.fillStyle = '#059669';
     ctx.font = 'bold 32px sans-serif';
-    wrapCanvasText(ctx, `в конкурсе ${cleanTheme}`, W / 2, descY + 8, W - 240, 46);
+    descY = wrapCanvasText(ctx, `в конкурсе ${cleanTheme}`, W / 2, descY + 8, W - 240, 46);
+  }
+
+  const mediaTopY = descY + 18;
+  if (params.workImageUrl) {
+    const workImg = await loadImageSafe(params.workImageUrl);
+    if (workImg) {
+      const boxW = 350;
+      const boxH = 230;
+      const boxX = (W - boxW) / 2;
+      const scale = Math.min(boxW / workImg.width, boxH / workImg.height);
+      const dw = workImg.width * scale;
+      const dh = workImg.height * scale;
+      const dx = boxX + (boxW - dw) / 2;
+      const dy = mediaTopY + (boxH - dh) / 2;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = '#ffffff';
+      drawRoundRect(ctx, dx - 8, dy - 8, dw + 16, dh + 16, 18);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      drawRoundRect(ctx, dx, dy, dw, dh, 12);
+      ctx.clip();
+      ctx.drawImage(workImg, dx, dy, dw, dh);
+      ctx.restore();
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      drawRoundRect(ctx, dx - 8, dy - 8, dw + 16, dh + 16, 18);
+      ctx.stroke();
+    }
+  } else if (params.workExcerpt && params.workExcerpt.trim()) {
+    const allLines = params.workExcerpt
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (allLines.length > 0) {
+      ctx.fillStyle = '#334155';
+      const maxAvailH = Math.max(120, H - 295 - mediaTopY);
+
+      if (allLines.length <= 7) {
+        const lineH = Math.min(32, Math.floor(maxAvailH / allLines.length));
+        const fontSize = Math.max(16, Math.min(23, lineH - 7));
+        ctx.font = `italic ${fontSize}px Georgia, serif`;
+        ctx.textAlign = 'center';
+        let ly = mediaTopY + 18;
+        for (const ln of allLines) {
+          ctx.fillText(ln, W / 2, ly);
+          ly += lineH;
+        }
+      } else {
+        const half = Math.ceil(allLines.length / 2);
+        const leftLines = allLines.slice(0, half);
+        const rightLines = allLines.slice(half);
+        const lineH = Math.min(28, Math.floor(maxAvailH / half));
+        const fontSize = Math.max(14, Math.min(19, lineH - 6));
+        ctx.font = `italic ${fontSize}px Georgia, serif`;
+        ctx.textAlign = 'center';
+
+        let ly = mediaTopY + 16;
+        for (const ln of leftLines) {
+          ctx.fillText(ln, W * 0.31, ly);
+          ly += lineH;
+        }
+        let ry = mediaTopY + 16;
+        for (const ln of rightLines) {
+          ctx.fillText(ln, W * 0.69, ry);
+          ry += lineH;
+        }
+      }
+    }
   }
 
   const footerY = H - 175;
@@ -242,11 +517,11 @@ export async function buildDiplomasPdfBlob(dataUrls: string[]): Promise<Blob> {
   const n = jpegPages.length;
   const totalObjs = 2 + n * 3;
 
-  offsets[1] = offset;
+  offsets.splice(1, 0, offset);
   pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
   const kidsRefs = jpegPages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
-  offsets[2] = offset;
+  offsets.splice(2, 0, offset);
   pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${n} >>\nendobj\n`);
 
   const pageW = 595.28;
