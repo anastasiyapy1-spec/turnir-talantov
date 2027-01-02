@@ -833,6 +833,7 @@ export function App() {
           <AdminPanel
             user={user}
             groupId={groupId}
+            groupTitle={groupTitle}
             currentGame={state.game}
             phase={livePhase}
             poems={state.poems}
