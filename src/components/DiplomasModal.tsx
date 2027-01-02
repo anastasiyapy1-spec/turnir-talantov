@@ -18,6 +18,7 @@ export interface DiplomaItemInput {
 interface Props {
   items: DiplomaItemInput[];
   game?: Game | ArchiveGame | null;
+  groupId?: number;
   groupTitle?: string;
   organizerName?: string;
   isKids: boolean;
@@ -36,8 +37,6 @@ const PLACE_STYLES: Record<number, { roman: string; borderHex: string; accentHex
 
 const PARTICIPANT_STYLE = { roman: 'УЧАСТНИК', borderHex: '#047857', accentHex: '#d1fae5' };
 const STORAGE_KEY_TITLE = 'tt_diploma_community_title';
-const STORAGE_KEY_LOGO = 'tt_diploma_logo_data';
-const STORAGE_KEY_TEMPLATE = 'tt_diploma_template_data';
 
 function getInitialStorage(key: string): string {
   try {
@@ -57,6 +56,7 @@ function getInitialCommunityTitle(groupTitle?: string): string {
 export function DiplomasModal({
   items,
   game,
+  groupId,
   groupTitle,
   organizerName,
   isKids,
@@ -64,6 +64,15 @@ export function DiplomasModal({
   onClose,
   onNotify,
 }: Props) {
+  const scopeKey = groupId || (game && 'vk_group_id' in game ? game.vk_group_id : undefined) || 'default';
+  const STORAGE_KEY_LOGO = `tt_diploma_logo_${scopeKey}`;
+  const STORAGE_KEY_TEMPLATE = `tt_diploma_template_${scopeKey}`;
+
+  try {
+    localStorage.removeItem('tt_diploma_logo_data');
+    localStorage.removeItem('tt_diploma_template_data');
+  } catch {}
+
   const [customTitle, setCustomTitle] = useState(() => getInitialCommunityTitle(groupTitle));
   const [customHeading, setCustomHeading] = useState<string>('ДИПЛОМ');
   const [logoDataUrl, setLogoDataUrl] = useState<string>(() => getInitialStorage(STORAGE_KEY_LOGO));
@@ -96,7 +105,7 @@ export function DiplomasModal({
         try {
           localStorage.setItem(STORAGE_KEY_LOGO, compressed);
         } catch {}
-        onNotify?.('Фирменный логотип загружен и сохранён!');
+        onNotify?.('Фирменный логотип площадки загружен и сохранён!');
       } else {
         setTemplateDataUrl(compressed);
         try {
