@@ -74,6 +74,7 @@ export function AdminPanel({
   const [subscription, setSubscription] = useState<SubscriptionState | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallMessage, setPaywallMessage] = useState('');
+  const [posterPreviewUrl, setPosterPreviewUrl] = useState<string | null>(null);
 
   const [format, setFormat] = useState<ContestFormat>('poetry');
   const [accessMode, setAccessMode] = useState<AccessMode>('closed');
@@ -405,7 +406,7 @@ export function AdminPanel({
                 </div>
               )}
 
-             <button
+                          <button
                 type="button"
                 onClick={async () => {
                   try {
@@ -416,22 +417,44 @@ export function AdminPanel({
                       groupId,
                       isKids: cleanCurrentGame.is_kids_contest === true,
                     });
-                    const a = document.createElement('a');
-                    a.href = dataUrl;
-                    a.download = `Плакат_А4_выпуск_${cleanCurrentGame.number}.png`;
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    onSuccess('Плакат А4 с QR-кодом скачивается!');
-                  } catch {
-                    onError('Не удалось сформировать плакат');
+                    setPosterPreviewUrl(dataUrl);
+                    onSuccess('Плакат А4 готов! Смотрите предпросмотр ниже.');
+                  } catch (err) {
+                    onError(err instanceof Error ? `Ошибка плаката: ${err.message}` : 'Не удалось сформировать плакат');
                   }
                 }}
                 className="btn-primary w-full text-xs"
               >
                 <Download className="h-4 w-4" />
-                <span>Скачать печатный плакат А4 с QR-кодом</span>
+                <span>Сформировать печатный плакат А4</span>
               </button>
+
+              {posterPreviewUrl && (
+                <div className="space-y-2.5 rounded-2xl border border-amber-400/50 bg-slate-950 p-3.5 text-center shadow-xl">
+                  <img
+                    src={posterPreviewUrl}
+                    alt="Печатный плакат А4"
+                    className="mx-auto max-h-96 rounded-xl border border-white/15 shadow-lg"
+                  />
+                  <div className="flex gap-2">
+                    <a
+                      href={posterPreviewUrl}
+                      download={`Плакат_А4_выпуск_${cleanCurrentGame.number}.png`}
+                      className="btn-primary flex-1 py-2 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Скачать PNG (А4)</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setPosterPreviewUrl(null)}
+                      className="btn-secondary px-3 py-2 text-xs"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {phase === 'submission' && !cleanCurrentGame.is_kids_contest && (
                 <div className="space-y-2 border-t border-stone-100 pt-3">
