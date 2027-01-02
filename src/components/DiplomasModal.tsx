@@ -4,8 +4,7 @@ import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas'
 import { generateContestTrailerVideo } from '@/lib/trailerCanvas';
 import { createYookassaPayment } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import { compressImageFile } from '@/lib/themeImage';
-import { formatMsk } from '@/lib/phase';
+import { compressImageFile, parseGameTheme } from '@/lib/themeImage';
 import type { ArchiveGame, Game, Poem } from '@/lib/types';
 
 export interface DiplomaItemInput {
@@ -77,6 +76,8 @@ export function DiplomasModal({
   const [customHeading, setCustomHeading] = useState<string>('ДИПЛОМ');
   const [logoDataUrl, setLogoDataUrl] = useState<string>(() => getInitialStorage(STORAGE_KEY_LOGO));
   const [templateDataUrl, setTemplateDataUrl] = useState<string>(() => getInitialStorage(STORAGE_KEY_TEMPLATE));
+  const [useArenaStamp, setUseArenaStamp] = useState<boolean>(true);
+  const [includeWorkMedia, setIncludeWorkMedia] = useState<boolean>(true);
 
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(items.map((it) => [it.poem.id, true]))
@@ -171,9 +172,8 @@ export function DiplomasModal({
         localStorage.setItem(STORAGE_KEY_TITLE, trimmedTitle);
       } catch {}
 
-      const dateStr = game?.voting_deadline
-        ? formatMsk(game.voting_deadline).split(',').at(0) || new Date().toLocaleDateString('ru-RU')
-        : new Date().toLocaleDateString('ru-RU');
+      const dObj = game?.voting_deadline ? new Date(game.voting_deadline) : new Date();
+      const dateStr = `${String(dObj.getDate()).padStart(2, '0')}.${String(dObj.getMonth() + 1).padStart(2, '0')}.${dObj.getFullYear()}`;
       const gameTheme = game?.theme ? `«${game.theme}»` : '';
       const gameNum = game?.number ? `Выпуск №${game.number}` : 'Творческий конкурс';
 
@@ -183,12 +183,23 @@ export function DiplomasModal({
         const workTitle = item.poem.title ? `«${item.poem.title}»` : `Произведение №${item.poem.number}`;
         const finalAuthor = (editedNames[item.poem.id] ?? item.authorName).trim() || item.authorName;
 
+        const parsedWork = parseGameTheme(item.poem.body);
+        const isVideoOrAudio =
+          item.poem.media_type === 'video' ||
+          item.poem.media_type === 'audio' ||
+          /\.(mp4|webm|mov|mp3|wav|ogg)(\?|$)/i.test(parsedWork.imageUrl || '');
+        const workImageUrl = includeWorkMedia && !isVideoOrAudio ? parsedWork.imageUrl || null : null;
+        const workExcerpt = includeWorkMedia && !isVideoOrAudio && !workImageUrl ? parsedWork.title || '' : '';
+
         const dataUrl = await renderDiplomaDataUrl({
           communityName: trimmedTitle,
           organizerName: organizerName || '',
           logoDataUrl: logoDataUrl || null,
           customTemplateUrl: templateDataUrl || null,
           customHeading,
+          useArenaStampAndDate: useArenaStamp,
+          workImageUrl,
+          workExcerpt,
           isKids,
           romanPlace: st.roman,
           borderHex: st.borderHex,
@@ -305,7 +316,7 @@ export function DiplomasModal({
               <div>
                 <label className="font-ui flex items-center gap-1.5 text-xs font-semibold text-stone-700">
                   <Pencil className="h-3.5 w-3.5 text-emerald-500" />
-                  Название сообщества / площадки (запоминается):
+                  Наименование площадки (ставится по умолчанию):
                 </label>
                 <input
                   type="text"
@@ -402,8 +413,29 @@ export function DiplomasModal({
                   )}
                 </div>
               </div>
-            </div>
 
+              <div className="space-y-1.5 pt-1">
+                <label className="font-ui flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={useArenaStamp}
+                    onChange={(e) => setUseArenaStamp(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  <span>Официальная печать, подпись Арены и автодата итогов</span>
+                </label>
+
+                <label className="font-ui flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={includeWorkMedia}
+                    onChange={(e) => setIncludeWorkMedia(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  <span>Разместить фото или полный текст стиха на дипломе</span>
+                </label>
+              </div>
+            </div>
             <div className="space-y-2 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <p className="font-ui text-xs font-semibold text-stone-700">Кому печатать (имена можно править):</p>
@@ -488,7 +520,7 @@ export function DiplomasModal({
                 <div className="mt-3">
                   <p className="font-serif text-base font-bold text-emerald-950">{previewAuthorName}</p>
                   <p className="font-ui mt-1 text-xs text-stone-600">
-                    {game?.theme ? `За участие в конкурсе «${game.theme}»` : 'За победу в творческом конкурсе'}
+                    {game?.theme ? `В конкурсе «${game.theme}»` : 'За победу в творческом конкурсе'}
                   </p>
                 </div>
               )}
@@ -574,8 +606,6 @@ export function DiplomasModal({
                     </label>
                     <button
                       type="button"
-                      onClick={() => void handleGenerateTrailer({ isVip: true })}
-                      disabled={videoBusy || items.length === 0}
                       onClick={() => void handleGenerateTrailer({ isVip: true })}
                       disabled={videoBusy || items.length === 0}
                       className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
