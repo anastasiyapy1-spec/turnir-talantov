@@ -411,7 +411,7 @@ export function AdminPanel({
                 onClick={async () => {
                   try {
                     const dataUrl = await generateContestPosterDataUrl({
-                      communityName: diplomaSignerName ? `Площадка организатора: ${diplomaSignerName}` : 'Турнир талантов',
+                      communityName: `Площадка организатора: ${displayName(user)}`,
                       gameNumber: cleanCurrentGame.number,
                       gameTheme: cleanCurrentGame.theme,
                       groupId,
