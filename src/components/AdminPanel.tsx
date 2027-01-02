@@ -38,6 +38,7 @@ import { SubscriptionBlock } from './SubscriptionBlock';
 interface Props {
   user: CurrentUser;
   groupId: number;
+  groupTitle?: string;
   currentGame: Game | null;
   phase: Phase;
   poems: Poem[];
@@ -59,6 +60,7 @@ function formatEndDate(iso: string): string {
 export function AdminPanel({
   user,
   groupId,
+  groupTitle,
   currentGame,
   phase,
   poems,
