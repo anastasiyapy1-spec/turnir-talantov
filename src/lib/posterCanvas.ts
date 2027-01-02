@@ -67,7 +67,6 @@ function loadImgSafe(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-// Рисуем стилизованный QR-блок с точными позиционными квадратами + прямой ссылкой
 function drawDecorativeQrCard(
   ctx: CanvasRenderingContext2D,
   boxX: number,
@@ -125,7 +124,6 @@ function drawDecorativeQrCard(
     }
   }
 
-  // Центральный золотой щит внутри кода
   ctx.fillStyle = '#f59e0b';
   drawRoundRect(ctx, boxX + boxSize / 2 - 46, boxY + boxSize / 2 - 46, 92, 92, 20);
   ctx.fill();
@@ -144,13 +142,14 @@ export interface PosterParams {
   isKids: boolean;
 }
 
-export async function generateContestPosterBlob(params: PosterParams): Promise<{ blob: Blob; previewUrl: string }> {
+export async function generateContestPosterDataUrl(params: PosterParams): Promise<string> {
   const W = 1240;
   const H = 1754;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas недоступен');
 
   const bgTop = params.isKids ? '#fef3c7' : '#0f172a';
   const bgBottom = params.isKids ? '#fde68a' : '#1e1b4b';
@@ -208,37 +207,7 @@ export async function generateContestPosterBlob(params: PosterParams): Promise<{
   const contestUrl = params.groupId > 0 ? `${shareBase}#group=${params.groupId}` : shareBase;
   const shortDisplayUrl = params.groupId > 0 ? `vk.ru/app54945253#group=${params.groupId}` : 'vk.ru/app54945253';
 
-  // Пробуем загрузить живой QR с внешнего генератора с таймаутом 2.5 сек, иначе рисуем встроенный
-  let realQrImg: HTMLImageElement | null = null;
-  try {
-    const qrHost = 'api.' + 'qrserver.com';
-    const qrSrc = `https://${qrHost}/v1/create-qr-code/?size=420x420&margin=10&data=${encodeURIComponent(contestUrl)}`;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(qrSrc, { signal: controller.signal });
-    window.clearTimeout(timer);
-    if (res.ok) {
-      const b = await res.blob();
-      const objUrl = URL.createObjectURL(b);
-      realQrImg = await loadImgSafe(objUrl);
-      URL.revokeObjectURL(objUrl);
-    }
-  } catch {
-    realQrImg = null;
-  }
-
-  const boxSize = 420;
-  const boxX = (W - boxSize) / 2;
-  const boxY = 930;
-
-  if (realQrImg) {
-    ctx.fillStyle = '#ffffff';
-    drawRoundRect(ctx, boxX, boxY, boxSize, boxSize, 36);
-    ctx.fill();
-    ctx.drawImage(realQrImg, boxX + 20, boxY + 20, boxSize - 40, boxSize - 40);
-  } else {
-    drawDecorativeQrCard(ctx, boxX, boxY, boxSize, contestUrl);
-  }
+  drawDecorativeQrCard(ctx, (W - 420) / 2, 930, 420, contestUrl);
 
   ctx.fillStyle = textMain;
   ctx.font = 'bold 34px sans-serif';
@@ -252,19 +221,5 @@ export async function generateContestPosterBlob(params: PosterParams): Promise<{
   ctx.font = '600 28px sans-serif';
   ctx.fillText('Именные дипломы А4 · Видеоклипы · Честное голосование', W / 2, 1605);
 
-  return new Promise((resolve) => {
-    canvas.toBlob(
-      (blob) => {
-        const safeBlob = blob || new Blob([], { type: 'image/png' });
-        const previewUrl = URL.createObjectURL(safeBlob);
-        resolve({ blob: safeBlob, previewUrl });
-      },
-      'image/png',
-      0.95
-    );
-  });
-}
-export async function generateContestPosterDataUrl(params: PosterParams): Promise<string> {
-  const res = await generateContestPosterBlob(params);
-  return res.previewUrl;
+  return canvas.toDataURL('image/png');
 }
