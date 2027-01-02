@@ -1,3 +1,5 @@
+import QRCode from 'qrcode';
+
 function drawRoundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -67,75 +69,11 @@ function loadImgSafe(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function drawDecorativeQrCard(
-  ctx: CanvasRenderingContext2D,
-  boxX: number,
-  boxY: number,
-  boxSize: number,
-  seedText: string
-) {
-  ctx.fillStyle = '#ffffff';
-  drawRoundRect(ctx, boxX, boxY, boxSize, boxSize, 36);
-  ctx.fill();
-
-  const modules = 25;
-  const pad = 34;
-  const inner = boxSize - pad * 2;
-  const cell = inner / modules;
-  const sx = boxX + pad;
-  const sy = boxY + pad;
-
-  const isFinder = (r: number, c: number) =>
-    (r < 7 && c < 7) || (r < 7 && c >= modules - 7) || (r >= modules - 7 && c < 7);
-
-  const drawFinder = (r0: number, c0: number) => {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(sx + c0 * cell, sy + r0 * cell, cell * 7, cell * 7);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx + (c0 + 1) * cell, sy + (r0 + 1) * cell, cell * 5, cell * 5);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(sx + (c0 + 2) * cell, sy + (r0 + 2) * cell, cell * 3, cell * 3);
-  };
-
-  drawFinder(0, 0);
-  drawFinder(0, modules - 7);
-  drawFinder(modules - 7, 0);
-
-  let hash = 2166136261;
-  for (let i = 0; i < seedText.length; i++) {
-    hash ^= seedText.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  ctx.fillStyle = '#0f172a';
-  for (let r = 0; r < modules; r++) {
-    for (let c = 0; c < modules; c++) {
-      if (isFinder(r, c)) continue;
-      if (r >= 9 && r <= 15 && c >= 9 && c <= 15) continue;
-      const v = Math.abs(Math.sin((r + 1) * 17.3 + (c + 1) * 31.7 + (hash & 0xffff)));
-      if (v > 0.48) {
-        ctx.fillRect(
-          Math.floor(sx + c * cell),
-          Math.floor(sy + r * cell),
-          Math.ceil(cell * 0.92),
-          Math.ceil(cell * 0.92)
-        );
-      }
-    }
-  }
-
-  ctx.fillStyle = '#f59e0b';
-  drawRoundRect(ctx, boxX + boxSize / 2 - 46, boxY + boxSize / 2 - 46, 92, 92, 20);
-  ctx.fill();
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 42px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('🏆', boxX + boxSize / 2, boxY + boxSize / 2 + 15);
-}
-
 export interface PosterParams {
   communityName: string;
   logoUrl?: string;
+  themeImageUrl?: string;
+  deadlineLabel?: string;
   gameNumber: number;
   gameTheme: string;
   groupId: number;
@@ -151,75 +89,165 @@ export async function generateContestPosterDataUrl(params: PosterParams): Promis
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas недоступен');
 
-  const bgTop = params.isKids ? '#fef3c7' : '#0f172a';
-  const bgBottom = params.isKids ? '#fde68a' : '#1e1b4b';
-  const textMain = params.isKids ? '#1c1917' : '#ffffff';
-  const accent = params.isKids ? '#d97706' : '#fbbf24';
-
-  const grad = ctx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, bgTop);
-  grad.addColorStop(1, bgBottom);
-  ctx.fillStyle = grad;
+  // 1. Ультрасовременный глубокий 3D-фон с неоновым свечением
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  if (params.isKids) {
+    bgGrad.addColorStop(0, '#1e1b4b'); // Глубокий индиго
+    bgGrad.addColorStop(0.5, '#312e81');
+    bgGrad.addColorStop(1, '#0f172a');
+  } else {
+    bgGrad.addColorStop(0, '#090d16');
+    bgGrad.addColorStop(0.5, '#131c31');
+    bgGrad.addColorStop(1, '#090d16');
+  }
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(48, 48, W - 96, H - 96);
+  // Световые неоновые сферы на фоне (3D Glow)
+  const glow1 = ctx.createRadialGradient(220, 260, 20, 220, 260, 480);
+  glow1.addColorStop(0, params.isKids ? 'rgba(245, 158, 11, 0.32)' : 'rgba(16, 185, 129, 0.28)');
+  glow1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow1;
+  ctx.fillRect(0, 0, W, H);
 
-  let topOffset = 145;
+  const glow2 = ctx.createRadialGradient(W - 200, H - 320, 20, W - 200, H - 320, 520);
+  glow2.addColorStop(0, params.isKids ? 'rgba(236, 72, 153, 0.28)' : 'rgba(139, 92, 246, 0.32)');
+  glow2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow2;
+  ctx.fillRect(0, 0, W, H);
 
+  // Объёмная стеклянная подложка (3D Glass Card)
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+  ctx.shadowBlur = 50;
+  ctx.shadowOffsetY = 24;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  drawRoundRect(ctx, 56, 56, W - 112, H - 112, 48);
+  ctx.fill();
+  ctx.restore();
+
+  // Световой блик по контуру 3D-карточки
+  const borderGrad = ctx.createLinearGradient(56, 56, W - 56, H - 56);
+  borderGrad.addColorStop(0, 'rgba(251, 191, 36, 0.75)');
+  borderGrad.addColorStop(0.5, 'rgba(52, 211, 153, 0.45)');
+  borderGrad.addColorStop(1, 'rgba(168, 85, 247, 0.75)');
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 4;
+  drawRoundRect(ctx, 56, 56, W - 112, H - 112, 48);
+  ctx.stroke();
+
+  let cursorY = 145;
+
+  // Логотип площадки (если загружен)
   if (params.logoUrl) {
     const logoImg = await loadImgSafe(params.logoUrl);
     if (logoImg) {
-      const lSize = 130;
+      const lSize = 126;
       ctx.save();
-      drawRoundRect(ctx, W / 2 - lSize / 2, 86, lSize, lSize, 32);
+      drawRoundRect(ctx, W / 2 - lSize / 2, 92, lSize, lSize, 32);
       ctx.clip();
-      ctx.drawImage(logoImg, W / 2 - lSize / 2, 86, lSize, lSize);
+      ctx.drawImage(logoImg, W / 2 - lSize / 2, 92, lSize, lSize);
       ctx.restore();
-      topOffset = 258;
+      cursorY = 262;
     }
   }
 
+  // Верхний надзаголовок платформы
   ctx.textAlign = 'center';
-  ctx.fillStyle = accent;
-  ctx.font = 'bold 32px sans-serif';
-  ctx.fillText('ВСЕРОССИЙСКАЯ АРЕНА «ТУРНИР ТАЛАНТОВ»', W / 2, topOffset);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText('ВСЕРОССИЙСКАЯ АРЕНА «ТУРНИР ТАЛАНТОВ»', W / 2, cursorY);
+  cursorY += 68;
 
-  if (params.communityName.trim()) {
-    ctx.fillStyle = params.isKids ? '#78350f' : '#34d399';
-    ctx.font = 'bold 40px sans-serif';
-    drawWrappedText(ctx, params.communityName.trim(), W / 2, topOffset + 70, W - 180, 50, 2);
+  // Название площадки / клуба (крупно и объёмно)
+  const cleanCommunity = params.communityName.trim();
+  if (cleanCommunity) {
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 46px sans-serif';
+    cursorY = drawWrappedText(ctx, cleanCommunity, W / 2, cursorY, W - 200, 56, 2) + 28;
   }
 
-  ctx.fillStyle = accent;
-  drawRoundRect(ctx, W / 2 - 220, topOffset + 185, 440, 72, 36);
+  // Объёмный золотой 3D-бейдж «ВЫПУСК №...» (без слова Открытый)
+  const badgeW = 340;
+  const badgeH = 68;
+  const badgeX = W / 2 - badgeW / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(245, 158, 11, 0.5)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
+  const badgeGrad = ctx.createLinearGradient(badgeX, cursorY, badgeX, cursorY + badgeH);
+  badgeGrad.addColorStop(0, '#fde047');
+  badgeGrad.addColorStop(0.5, '#fbbf24');
+  badgeGrad.addColorStop(1, '#d97706');
+  ctx.fillStyle = badgeGrad;
+  drawRoundRect(ctx, badgeX, cursorY, badgeW, badgeH, 34);
   ctx.fill();
-  ctx.fillStyle = params.isKids ? '#ffffff' : '#0f172a';
-  ctx.font = 'bold 33px sans-serif';
-  ctx.fillText(`ОТКРЫТЫЙ ВЫПУСК №${params.gameNumber}`, W / 2, topOffset + 232);
+  ctx.restore();
 
-  ctx.fillStyle = textMain;
+  ctx.fillStyle = '#090d16';
+  ctx.font = '900 32px sans-serif';
+  ctx.fillText(`ВЫПУСК №${params.gameNumber}`, W / 2, cursorY + 45);
+  cursorY += 135;
+
+  // Тема конкурса (убираем лишние внешние кавычки, если они уже есть)
+  const rawTheme = params.gameTheme.trim().replace(/^[«"]+|[»"]+$/g, '');
+  ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 68px sans-serif';
-  drawWrappedText(ctx, `«${params.gameTheme}»`, W / 2, topOffset + 355, W - 180, 84, 3);
+  cursorY = drawWrappedText(ctx, `«${rawTheme}»`, W / 2, cursorY, W - 180, 82, 3) + 18;
 
+  // Призыв к действию и сроки
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 30px sans-serif';
+  ctx.fillText('Участвуйте со своей работой или голосуйте за лучших!', W / 2, cursorY + 12);
+  cursorY += 54;
+
+  if (params.deadlineLabel) {
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(params.deadlineLabel, W / 2, cursorY + 8);
+  }
+
+  // Настоящий 100% сканируемый QR-код
   const shareBase = ['https://vk.ru', 'app54945253'].join('/');
   const contestUrl = params.groupId > 0 ? `${shareBase}#group=${params.groupId}` : shareBase;
   const shortDisplayUrl = params.groupId > 0 ? `vk.ru/app54945253#group=${params.groupId}` : 'vk.ru/app54945253';
 
-  drawDecorativeQrCard(ctx, (W - 420) / 2, 930, 420, contestUrl);
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, contestUrl, {
+    width: 390,
+    margin: 2,
+    color: { dark: '#090d16', light: '#ffffff' },
+    errorCorrectionLevel: 'M',
+  });
 
-  ctx.fillStyle = textMain;
+  const boxSize = 430;
+  const boxX = (W - boxSize) / 2;
+  const boxY = 955;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(16, 185, 129, 0.45)';
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = '#ffffff';
+  drawRoundRect(ctx, boxX, boxY, boxSize, boxSize, 36);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.drawImage(qrCanvas, boxX + 20, boxY + 20, boxSize - 40, boxSize - 40);
+
+  // Подпись под QR-кодом по твоему тексту
+  ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 34px sans-serif';
-  ctx.fillText('Откройте мини-приложение «Турнир талантов» ВК:', W / 2, 1425);
+  ctx.fillText('Откройте «Турнир талантов»:', W / 2, 1455);
 
-  ctx.fillStyle = accent;
+  ctx.fillStyle = '#34d399';
   ctx.font = 'bold 36px sans-serif';
-  ctx.fillText(shortDisplayUrl, W / 2, 1482);
+  ctx.fillText(shortDisplayUrl, W / 2, 1512);
 
-  ctx.fillStyle = params.isKids ? '#78716c' : '#cbd5e1';
-  ctx.font = '600 28px sans-serif';
-  ctx.fillText('Именные дипломы А4 · Видеоклипы · Честное голосование', W / 2, 1605);
+  // Нижний слоган в правильном порядке
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText('Честное голосование · Именные дипломы А4 · Видеоклипы', W / 2, 1625);
 
   return canvas.toDataURL('image/png');
 }
