@@ -1,9 +1,10 @@
-import { ArrowLeft, CheckCircle2, Download, FileText, Film, Pencil, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, FileText, Film, ImagePlus, Pencil, Sparkles, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { buildDiplomasPdfBlob, renderDiplomaDataUrl } from '@/lib/diplomaCanvas';
 import { generateContestTrailerVideo } from '@/lib/trailerCanvas';
 import { createYookassaPayment } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { compressImageFile } from '@/lib/themeImage';
 import { formatMsk } from '@/lib/phase';
 import type { ArchiveGame, Game, Poem } from '@/lib/types';
 
@@ -35,15 +36,22 @@ const PLACE_STYLES: Record<number, { roman: string; borderHex: string; accentHex
 
 const PARTICIPANT_STYLE = { roman: 'УЧАСТНИК', borderHex: '#047857', accentHex: '#d1fae5' };
 const STORAGE_KEY_TITLE = 'tt_diploma_community_title';
+const STORAGE_KEY_LOGO = 'tt_diploma_logo_data';
+const STORAGE_KEY_TEMPLATE = 'tt_diploma_template_data';
+
+function getInitialStorage(key: string): string {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
 
 function getInitialCommunityTitle(groupTitle?: string): string {
   const raw = (groupTitle || '').trim();
   if (raw && !/^клуб\s*\/\s*группа\s*№/i.test(raw)) return raw;
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_TITLE);
-    if (saved && saved.trim()) return saved.trim();
-  } catch {}
-  return '';
+  const saved = getInitialStorage(STORAGE_KEY_TITLE).trim();
+  return saved || '';
 }
 
 export function DiplomasModal({
@@ -57,6 +65,10 @@ export function DiplomasModal({
   onNotify,
 }: Props) {
   const [customTitle, setCustomTitle] = useState(() => getInitialCommunityTitle(groupTitle));
+  const [customHeading, setCustomHeading] = useState<string>('ДИПЛОМ');
+  const [logoDataUrl, setLogoDataUrl] = useState<string>(() => getInitialStorage(STORAGE_KEY_LOGO));
+  const [templateDataUrl, setTemplateDataUrl] = useState<string>(() => getInitialStorage(STORAGE_KEY_TEMPLATE));
+
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(items.map((it) => [it.poem.id, true]))
   );
@@ -72,8 +84,30 @@ export function DiplomasModal({
 
   const prizeWinners = items.filter((it) => it.place >= 1 && it.place <= 3);
   const [selectedWinnerId, setSelectedWinnerId] = useState<string>(
-    () => prizeWinners[0]?.poem.id || items[0]?.poem.id || ''
+    () => prizeWinners.at(0)?.poem.id || items.at(0)?.poem.id || ''
   );
+
+  const handleUploadBrandImage = async (file: File | undefined, kind: 'logo' | 'template') => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file);
+      if (kind === 'logo') {
+        setLogoDataUrl(compressed);
+        try {
+          localStorage.setItem(STORAGE_KEY_LOGO, compressed);
+        } catch {}
+        onNotify?.('Фирменный логотип загружен и сохранён!');
+      } else {
+        setTemplateDataUrl(compressed);
+        try {
+          localStorage.setItem(STORAGE_KEY_TEMPLATE, compressed);
+        } catch {}
+        onNotify?.('Свой фирменный бланк диплома загружен!');
+      }
+    } catch {
+      onNotify?.('Не удалось обработать изображение');
+    }
+  };
 
   const handleGenerateTrailer = async (options?: { isVip?: boolean; singleWinnerItem?: DiplomaItemInput }) => {
     if (videoBusy || items.length === 0) return;
@@ -129,7 +163,7 @@ export function DiplomasModal({
       } catch {}
 
       const dateStr = game?.voting_deadline
-        ? formatMsk(game.voting_deadline).split(',')[0] || new Date().toLocaleDateString('ru-RU')
+        ? formatMsk(game.voting_deadline).split(',').at(0) || new Date().toLocaleDateString('ru-RU')
         : new Date().toLocaleDateString('ru-RU');
       const gameTheme = game?.theme ? `«${game.theme}»` : '';
       const gameNum = game?.number ? `Выпуск №${game.number}` : 'Творческий конкурс';
@@ -143,7 +177,9 @@ export function DiplomasModal({
         const dataUrl = await renderDiplomaDataUrl({
           communityName: trimmedTitle,
           organizerName: organizerName || '',
-          logoDataUrl: null,
+          logoDataUrl: logoDataUrl || null,
+          customTemplateUrl: templateDataUrl || null,
+          customHeading,
           isKids,
           romanPlace: st.roman,
           borderHex: st.borderHex,
@@ -183,7 +219,7 @@ export function DiplomasModal({
   };
 
   const selectedCount = items.filter((it) => selectedIds[it.poem.id] !== false).length;
-  const previewItem = items.find((it) => selectedIds[it.poem.id] !== false) || items[0];
+  const previewItem = items.find((it) => selectedIds[it.poem.id] !== false) || items.at(0);
   const previewAuthorName = previewItem
     ? (editedNames[previewItem.poem.id] ?? previewItem.authorName).trim() || previewItem.authorName
     : '';
@@ -256,19 +292,107 @@ export function DiplomasModal({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="space-y-1.5 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
-              <label className="font-ui flex items-center gap-1.5 text-xs font-semibold text-stone-700">
-                <Pencil className="h-3.5 w-3.5 text-emerald-500" />
-                Название сообщества / площадки (запоминается):
-              </label>
-              <input
-                type="text"
-                value={customTitle}
-                onChange={(e) => handleTitleChange(e.target.value)}
-                placeholder="Например: Клуб «Золотые руки» или Группа «Котята»"
-                maxLength={140}
-                className="input text-xs"
-              />
+            <div className="space-y-2.5 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
+              <div>
+                <label className="font-ui flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+                  <Pencil className="h-3.5 w-3.5 text-emerald-500" />
+                  Название сообщества / площадки (запоминается):
+                </label>
+                <input
+                  type="text"
+                  value={customTitle}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                  placeholder="Например: Клуб «Золотые руки» или Группа «Котята»"
+                  maxLength={140}
+                  className="input mt-1 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="font-ui mb-1 block text-xs font-semibold text-stone-700">
+                  Тип наградного документа:
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {['ДИПЛОМ', 'ГРАМОТА', 'БЛАГОДАРНОСТЬ'].map((docType) => (
+                    <button
+                      key={docType}
+                      type="button"
+                      onClick={() => setCustomHeading(docType)}
+                      className={`font-ui rounded-xl py-1.5 text-[11px] font-bold transition ${
+                        customHeading === docType
+                          ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 shadow-xs'
+                          : 'border border-stone-200 bg-white text-stone-700 hover:border-emerald-400'
+                      }`}
+                    >
+                      {docType}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="space-y-1">
+                  <label className="font-ui flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-emerald-400/60 bg-white/90 px-2.5 py-2 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-50">
+                    <ImagePlus className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{logoDataUrl ? 'Заменить логотип' : 'Свой логотип'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleUploadBrandImage(e.target.files?.item(0) || undefined, 'logo');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {logoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLogoDataUrl('');
+                        try {
+                          localStorage.removeItem(STORAGE_KEY_LOGO);
+                        } catch {}
+                      }}
+                      className="font-ui flex w-full items-center justify-center gap-1 text-[10px] text-rose-500 hover:underline"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>Убрать логотип</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-ui flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-400/70 bg-white/90 px-2.5 py-2 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-50">
+                    <ImagePlus className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{templateDataUrl ? 'Заменить бланк' : 'Свой бланк А4'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleUploadBrandImage(e.target.files?.item(0) || undefined, 'template');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {templateDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTemplateDataUrl('');
+                        try {
+                          localStorage.removeItem(STORAGE_KEY_TEMPLATE);
+                        } catch {}
+                      }}
+                      className="font-ui flex w-full items-center justify-center gap-1 text-[10px] text-rose-500 hover:underline"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>Убрать бланк</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-2 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 shadow-inner">
@@ -337,12 +461,15 @@ export function DiplomasModal({
             </div>
 
             <div className="rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-amber-50 via-white to-amber-100/70 p-5 text-center shadow-[0_14px_30px_-8px_rgba(217,119,6,0.3),inset_0_2px_4px_rgba(255,255,255,0.9)]">
+              {logoDataUrl && (
+                <img src={logoDataUrl} alt="" className="mx-auto mb-2 h-10 w-10 rounded-xl object-contain" />
+              )}
               {customTitle.trim() && (
                 <p className="font-ui text-[10px] font-bold uppercase tracking-wider text-stone-600">
                   {customTitle.trim()}
                 </p>
               )}
-              <p className="mt-2 font-serif text-2xl font-bold tracking-widest text-stone-900">ДИПЛОМ</p>
+              <p className="mt-1 font-serif text-xl font-bold tracking-widest text-stone-900">{customHeading}</p>
               <span className="mt-2 inline-block rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-3.5 py-0.5 font-ui text-[11px] font-bold text-slate-950 shadow-sm">
                 {previewItem && previewItem.place >= 1 && previewItem.place <= 3
                   ? `${previewItem.place} МЕСТО`
@@ -370,14 +497,12 @@ export function DiplomasModal({
                 className="btn-primary w-full justify-center py-3 text-xs shadow-[0_8px_24px_-4px_rgba(16,185,129,0.55),inset_0_1px_1px_rgba(255,255,255,0.5)]"
               >
                 <Download className="h-4 w-4" />
-                <span>{busy ? 'Рисуем дипломы…' : `Сформировать дипломы (${selectedCount})`}</span>
+                <span>{busy ? 'Рисуем дипломы…' : `Сформировать документы (${selectedCount})`}</span>
               </button>
 
               <div className="mt-3 space-y-2.5 border-t border-stone-200/70 pt-3.5">
                 <button
                   type="button"
-                  onClick={() => void handleGenerateTrailer({ isVip: false })}
-                  disabled={videoBusy || items.length === 0}
                   onClick={() => void handleGenerateTrailer({ isVip: false })}
                   disabled={videoBusy || items.length === 0}
                   className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-400/50 bg-gradient-to-b from-emerald-500/20 to-teal-600/25 px-3 py-2.5 text-xs font-bold text-emerald-400 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] transition hover:-translate-y-0.5"
@@ -408,7 +533,8 @@ export function DiplomasModal({
                   <div className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 shadow-inner">
                     <p className="font-ui text-center text-[11px] font-bold text-amber-400">
                       👑 VIP-студия клипов с живой музыкой и золотыми искрами (тариф «Фестиваль»)
-                                          <label className="font-ui flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-400/50 bg-slate-900/50 px-3 py-1.5 text-[11px] font-medium text-amber-300 transition hover:bg-slate-900/80">
+                    </p>
+                    <label className="font-ui flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-400/50 bg-slate-900/50 px-3 py-1.5 text-[11px] font-medium text-amber-300 transition hover:bg-slate-900/80">
                       <span>🎵 Загрузить треки в базу (drive.mp3, triumph.mp3, kids.mp3)</span>
                       <input
                         type="file"
@@ -420,24 +546,27 @@ export function DiplomasModal({
                           if (files.length === 0) return;
                           onNotify?.(`Загружаем треков: ${files.length} шт…`);
                           let okCount = 0;
+                          let lastErr = '';
                           for (const f of files) {
                             const { error } = await supabase.storage
                               .from('vip-music')
                               .upload(f.name, f, { contentType: 'audio/mpeg', upsert: true });
                             if (!error) okCount++;
+                            else lastErr = error.message;
                           }
                           e.target.value = '';
                           if (okCount > 0) {
                             onNotify?.(`Успешно загружено треков: ${okCount}! Теперь клипы будут с живой музыкой.`);
                           } else {
-                            onNotify?.('Не удалось загрузить треки. Проверьте размер файлов (до 10 МБ).');
+                            onNotify?.(`Ошибка загрузки: ${lastErr || 'проверьте размер файла (до 1 МБ)'}`);
                           }
                         }}
                       />
                     </label>
-                    </p>
                     <button
                       type="button"
+                      onClick={() => void handleGenerateTrailer({ isVip: true })}
+                      disabled={videoBusy || items.length === 0}
                       onClick={() => void handleGenerateTrailer({ isVip: true })}
                       disabled={videoBusy || items.length === 0}
                       className="font-ui inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-[0_8px_24px_-4px_rgba(245,158,11,0.6),inset_0_1px_2px_rgba(255,255,255,0.75)] transition hover:-translate-y-0.5"
