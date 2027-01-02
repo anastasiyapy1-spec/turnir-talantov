@@ -168,6 +168,7 @@ export function WinnersBlock({
         <DiplomasModal
           items={allDiplomaItems}
           game={game}
+          groupId={game && 'vk_group_id' in game ? game.vk_group_id : undefined}
           groupTitle={groupTitle}
           organizerName={organizerName}
           isKids={isKids}
