@@ -264,3 +264,7 @@ export async function generateContestPosterBlob(params: PosterParams): Promise<{
     );
   });
 }
+export async function generateContestPosterDataUrl(params: PosterParams): Promise<string> {
+  const res = await generateContestPosterBlob(params);
+  return res.previewUrl;
+}
