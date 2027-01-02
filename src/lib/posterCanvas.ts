@@ -160,7 +160,8 @@ export async function generateContestPosterDataUrl(params: PosterParams): Promis
   cursorY += 68;
 
   // Название площадки / клуба (крупно и объёмно)
-  const cleanCommunity = params.communityName.trim();
+  const rawComm = params.communityName.trim();
+  const cleanCommunity = /^клуб\s*\/\s*группа\s*№/i.test(rawComm) ? '' : rawComm;
   if (cleanCommunity) {
     ctx.fillStyle = '#34d399';
     ctx.font = 'bold 46px sans-serif';
